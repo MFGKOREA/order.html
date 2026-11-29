@@ -159,6 +159,31 @@ p { margin: 0; text-wrap: pretty; }
 .foot { display: flex; justify-content: center; gap: 18px; margin-top: 14px; }
 .linkbtn { position: relative; padding: 10px 4px; font-size: 12.5px; font-weight: 600; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
 
+/* 홈 대시보드 */
+.quick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 0; }
+.qk { display: grid; align-content: start; gap: 2px; min-height: 104px; padding: 14px 14px 12px; border-radius: 16px; background: var(--box); text-align: left; }
+.qk small { font-size: 11.5px; font-weight: 700; color: var(--or-text); }
+.qk b { font-size: 16px; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; line-height: 1.3; }
+.qk b, .pt b, .urow .ut b { word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
+.qk span { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.qk.wide { width: 100%; min-height: 0; margin-top: 8px; }
+.hh { margin: 26px 2px 10px; font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; }
+.ptiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pt { position: relative; display: grid; align-content: start; gap: 3px; min-height: 118px; padding: 14px; border-radius: 16px; text-align: left; box-shadow: inset 0 0 0 1px var(--line); }
+.pt .pno { font-size: 11px; font-weight: 900; letter-spacing: .06em; color: var(--or); }
+.pt b { font-size: 15.5px; font-weight: 800; color: var(--ink); letter-spacing: -0.03em; line-height: 1.3; }
+.pt .meta { margin-top: auto; display: flex; justify-content: space-between; align-items: baseline; padding-top: 10px; font-size: 11.5px; color: var(--muted); }
+.pt .meta em { font-style: normal; font-weight: 800; color: var(--ink); }
+.pt .bar { height: 4px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 5px; }
+.pt .bar i { display: block; height: 100%; background: var(--ink); }
+.pt .dot { position: absolute; top: 14px; right: 14px; font-size: 11px; font-weight: 800; color: var(--or-text); display: inline-flex; align-items: center; gap: 4px; }
+.pt .dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--or); }
+.ph2 { padding: 6px 2px 14px; border-bottom: 1.5px solid var(--ink); }
+.ph2 small { font-size: 11.5px; font-weight: 900; letter-spacing: .08em; color: var(--or); }
+.ph2 h1 { margin-top: 2px; font-size: 26px; font-weight: 900; color: var(--ink); letter-spacing: -0.045em; }
+.ph2 p { margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+#v-part { padding-top: 0; }
+
 /* ───── 상단 바 ───── */
 .topbar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 10px; margin: 0 -6px 8px; padding: calc(6px + env(safe-area-inset-top)) 6px 8px; background: color-mix(in srgb, var(--paper) 86%, transparent); -webkit-backdrop-filter: saturate(1.5) blur(14px); backdrop-filter: saturate(1.5) blur(14px); }
 #v-unit, #v-values, #v-check { padding-top: 0; }
@@ -357,16 +382,26 @@ p { margin: 0; text-wrap: pretty; }
       <span class="prog"><span id="ov-t">0</span>개 중<br><b id="ov-n">0</b>개 외움</span>
     </button>
     <button class="urow test top" id="go-test"><span class="un">T</span><span class="ut"><b>TEST 50</b><small id="test-sub"></small></span><span class="us"><span class="pct" id="test-last"></span></span></button>
-    <nav id="toc" aria-label="차례"></nav>
-    <button class="urow vals" id="go-values"><span class="un"><svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg></span><span class="ut"><b>외울 값 총정리</b></span><span class="us"></span></button>
-    <button class="urow test" id="go-km"><span class="un">KM</span><span class="ut"><b>KM 기출 포인트</b><small id="km-sub"></small></span><span class="us"></span></button>
+    <div class="quick">
+      <button class="qk" id="go-next"><small>이어서 외우기</small><b id="next-t"></b><span id="next-s"></span></button>
+      <button class="qk" id="go-km"><small>KM 기출</small><b>기출 포인트</b><span id="km-sub"></span></button>
+    </div>
+    <h2 class="hh">파트</h2>
+    <nav class="ptiles" id="toc" aria-label="파트"></nav>
+    <button class="qk wide" id="go-values"><small>시험 직전</small><b>외울 값 총정리</b><span id="vals-sub"></span></button>
     <div class="foot"><button class="linkbtn" id="reset">기록 초기화</button></div>
+  </section>
+
+  <!-- 파트 -->
+  <section class="view" id="v-part" hidden>
+    <div class="topbar"><button class="back" id="part-back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button></div>
+    <div id="part"></div>
   </section>
 
   <!-- 단원 -->
   <section class="view" id="v-unit" hidden>
     <div class="topbar">
-      <button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>차례</button>
+      <button class="back" id="unit-back"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span id="unit-back-t">홈</span></button>
       <div class="modes" role="group" aria-label="가리기">
         <button data-mode="value">외울 값</button><button data-mode="all">기준 전체</button><button data-mode="read">다 보기</button>
       </div>
@@ -377,7 +412,7 @@ p { margin: 0; text-wrap: pretty; }
   <!-- 외울 값 총정리 -->
   <section class="view" id="v-values" hidden>
     <div class="topbar">
-      <button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>차례</button>
+      <button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button>
       <div class="modes two" role="group" aria-label="값 가리기"><button data-vmode="show">값 보기</button><button data-vmode="hide">값 가리기</button></div>
     </div>
     <div class="vh"><h1>외울 값 총정리</h1><p id="vh-sub"></p></div>
@@ -551,23 +586,42 @@ function toc() {
   ITEMS.forEach(i => { const r = stOf(i.id); if (r != null) k[r]++; });
   $("#ov-n").textContent = k[2]; $("#ov-t").textContent = tot;
   $("#test-sub").textContent = `${tot}항목에서 매번 새로 50문제 · KM 기출 20문제 포함`;
-  $("#km-sub").textContent = D.km ? `작년 KM 시험 주제 ${D.km.length}개 · ${new Set(D.km.flatMap(k => k.ids)).size}항목 · 면접 질문` : "";
+  $("#km-sub").textContent = D.km ? `주제 ${D.km.length}개 · ${new Set(D.km.flatMap(k => k.ids)).size}항목 · 면접 질문` : "";
   $("#go-km").hidden = !D.km;
   $("#test-last").textContent = S.test?.runs ? `최근 ${S.test.last}점` : "";
 
   $("#toc").innerHTML = D.parts.map(p => {
-    const rows = p.units.filter(u => D.units[u]).map(u => {
-      const Un = D.units[u], c = unitStats(u), pct = c.n ? Math.round(c.k2 / c.n * 100) : 0;
-      return `<button class="urow" data-u="${u}"><span class="un">${unitNo(u)}</span><span class="ut"><b>${esc(Un.t)}</b></span><span class="us">${c.due ? `<span class="due">복습 ${c.due}</span>` : c.seen ? `<span class="pct${pct === 100 ? " full" : ""}">${pct}%</span>` : ""}</span></button>`;
-    }).join("");
-    return `<div class="part"><div class="part-h"><span class="pno">${esc(p.no)}</span><b>${esc(p.name)}</b></div>${rows}</div>`;
+    const us = p.units.filter(u => D.units[u]);
+    const its = ITEMS.filter(i => us.includes(i.u));
+    const k2 = its.filter(i => stOf(i.id) === 2).length, dueN = its.filter(i => isDue(i.id)).length;
+    const pct = its.length ? Math.round(k2 / its.length * 100) : 0;
+    return `<button class="pt" data-p="${p.id}">${dueN ? `<span class="dot">${dueN}</span>` : ""}<span class="pno">${esc(p.no)}</span><b>${esc(p.name)}</b><span class="meta"><span>${us.length}단원 · ${its.length}항목</span><em>${pct}%</em></span><span class="bar"><i style="width:${pct}%"></i></span></button>`;
   }).join("");
+  // 이어서 외우기: 복습이 있으면 복습이 가장 많은 단원, 없으면 아직 안 본 항목이 남은 첫 단원
+  const dueU = UNIT_ORDER.map(u => [u, itemsOf(u).filter(i => isDue(i.id)).length]).filter(x => x[1]).sort((a, b) => b[1] - a[1])[0];
+  const nextU = dueU ? dueU[0] : UNIT_ORDER.find(u => itemsOf(u).some(i => !S.it[i.id]?.seen)) || UNIT_ORDER[0];
+  NEXT_U = nextU;
+  $("#next-t").textContent = `${isRec(nextU) ? unitKind(nextU) + " " : ""}${unitNo(nextU)} ${D.units[nextU].t}`;
+  $("#next-s").textContent = dueU ? `복습 ${dueU[1]}개` : `안 본 항목 ${itemsOf(nextU).filter(i => !S.it[i.id]?.seen).length}개`;
+  $("#vals-sub").textContent = `온도 · 시간 · Shelf Life · 정량 · 비율 ${VALUES.length}개`;
+}
+let NEXT_U = null, CUR_P = null;
+function openPart(pid) {
+  const p = D.parts.find(x => x.id === pid); if (!p) return;
+  CUR_P = pid;
+  $("#part").innerHTML = `<div class="ph2"><small>${esc(p.no)}</small><h1>${esc(p.name)}</h1>${p.sub ? `<p>${esc(p.sub)}</p>` : ""}</div>` + p.units.filter(u => D.units[u]).map(u => {
+    const Un = D.units[u], c = unitStats(u), pct = c.n ? Math.round(c.k2 / c.n * 100) : 0;
+    return `<button class="urow" data-u="${u}"><span class="un">${unitNo(u)}</span><span class="ut"><b>${esc(Un.t)}</b><small>${c.n}항목</small></span><span class="us">${c.due ? `<span class="due">복습 ${c.due}</span>` : c.seen ? `<span class="pct${pct === 100 ? " full" : ""}">${pct}%</span>` : ""}</span></button>`;
+  }).join("");
+  show("v-part");
 }
 
 /* ───── 단원 ───── */
-let U = null, filter = "all", lastOpen = null;
-function openUnit(u, focusId) {
+let U = null, filter = "all", lastOpen = null, UNIT_FROM = "home";
+function openUnit(u, focusId, from) {
   U = u; filter = "all";
+  UNIT_FROM = from || (CUR_P && D.parts.find(p => p.id === CUR_P)?.units.includes(u) ? "part" : "home");
+  $("#unit-back-t").textContent = UNIT_FROM === "part" ? D.parts.find(p => p.id === CUR_P).name : "홈";
   show("v-unit");
   renderUnit();
   if (focusId) setTimeout(() => {
@@ -851,7 +905,11 @@ function testDone() {
 }
 
 /* ───── 이벤트 ───── */
-$("#toc").onclick = e => { const b = e.target.closest("[data-u]"); if (b) openUnit(b.dataset.u); };
+$("#toc").onclick = e => { const b = e.target.closest("[data-p]"); if (b) openPart(b.dataset.p); };
+$("#part").onclick = e => { const b = e.target.closest("[data-u]"); if (b) openUnit(b.dataset.u, null, "part"); };
+$("#part-back").onclick = () => { CUR_P = null; show("v-toc", true); toc(); };
+$("#unit-back").onclick = () => { if (UNIT_FROM === "part" && CUR_P) { openPart(CUR_P); scrollTo(0, scrollMem["v-part"] || 0); } else { CUR_P = null; show("v-toc", true); toc(); } };
+$("#go-next").onclick = () => { CUR_P = null; openUnit(NEXT_U, null, "home"); };
 $("#go-values").onclick = () => { show("v-values"); values(); };
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { show("v-toc", true); toc(); });
 $("#check-back").onclick = async () => {
@@ -862,7 +920,7 @@ $("#check-back").onclick = async () => {
   show("v-unit"); renderUnit();
 };
 $("#go-test").onclick = startTest;
-$("#go-km").onclick = () => { U = "KM"; filter = "all"; show("v-unit"); renderKM(); };
+$("#go-km").onclick = () => { U = "KM"; filter = "all"; UNIT_FROM = "home"; CUR_P = null; $("#unit-back-t").textContent = "홈"; show("v-unit"); renderKM(); };
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); const y = scrollY; renderUnit(); scrollTo(0, y); });
 document.querySelectorAll("[data-vmode]").forEach(b => b.onclick = () => { S.vmode = b.dataset.vmode; save(); const y = scrollY; values(); scrollTo(0, y); });
 $("#unit").addEventListener("click", e => {
