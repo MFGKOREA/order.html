@@ -824,41 +824,16 @@ function nextQ() {
   $("#q-unit").onclick = () => { show("v-unit"); renderUnit(); };
 }
 
-/* ───── TEST 50: 2000항목에서 매번 새로 50문제 ───── */
+/* ───── TEST 50: 검증된 문제 은행(D.tq)에서 매번 새로 50문제 ───── */
 const TEST_N = 50;
-const plainA = it => it.a.map(r => r[0]).join("");
-const catOf = v => (CATS.find(c => c.re.test(v)) || CATS[CATS.length - 1]).id;
-const ALLV = (() => { const out = []; ITEMS.forEach(it => it.a.forEach(([t, o]) => { const v = t.trim(); if (o && v && v.length < 24) out.push({ v, cat: catOf(v), u: it.u }); })); return out; })();
-const titleOf = it => it.g ? `${D.recipes[it.g]?.s || ""} · ${it.k}` : it.k;
+const TQ = {}; (D.tq || []).forEach(q => (TQ[q.id] ||= []).push(q));
 const srcOf = it => `${unitLabel(it.u)} · ${D.units[it.u].t}`;
-function bump(v) { // 숫자를 살짝 바꾼 오답 (같은 종류 값이 모자랄 때)
-  return v.replace(/\d+(\.\d+)?/, m => { const n = +m, d = n >= 100 ? 10 : n >= 10 ? 5 : 1; const k = Math.random() < .5 ? -1 : 1; return String(Math.max(0, n + k * d * (1 + Math.floor(Math.random() * 2)))); });
-}
 function makeQ(it) {
-  const vals = it.a.map((r, i) => [r, i]).filter(([r]) => r[1] && r[0].trim().length < 24);
-  const full = runsHTML(it.a, false);
-  if (vals.length) {
-    const [r, idx] = vals[Math.floor(Math.random() * vals.length)];
-    const v = r[0].trim(), cat = catOf(v);
-    const near = shuffle([...new Set(ALLV.filter(x => x.cat === cat && x.u === it.u && x.v !== v).map(x => x.v))]);
-    const far = shuffle([...new Set(ALLV.filter(x => x.cat === cat && x.v !== v).map(x => x.v))]);
-    const unitOf = x => x.replace(/[\d.,~∼±\-\s()]/g, "");
-    const same = c => unitOf(c) === unitOf(v);
-    const dis = [];
-    for (const c of [...near.filter(same), ...far.filter(same), ...near, ...far]) { if (dis.length >= 3) break; if (!dis.includes(c)) dis.push(c); }
-    for (let k = 0; dis.length < 3 && k < 20; k++) { const b = bump(v); if (b !== v && !dis.includes(b)) dis.push(b); }
-    if (dis.length < 3) return null;
-    const ctx = esc(it.a.map((x, i) => i === idx ? "\u0000" : x[0]).join("")).replace("\u0000", "<b>(　　)</b>").replace(/\s*([②③④⑤⑥⑦⑧⑨])/g, "\n$1");
-    const opts = shuffle([v, ...dis]);
-    return { type: "mc", q: titleOf(it), ctx, opts, a: opts.indexOf(v), exp: full, src: srcOf(it), it };
-  }
-  const ans = plainA(it);
-  if (ans.length > 90) return null;
-  const pool = shuffle(ITEMS.filter(o => o.u === it.u && o.id !== it.id && !o.g === !it.g && plainA(o) !== ans && plainA(o).length <= 90));
-  const dis = [...new Set(pool.map(plainA))].slice(0, 3);
-  if (dis.length < 3) return null;
-  const opts = shuffle([ans, ...dis]);
-  return { type: "mc", q: titleOf(it), opts, a: opts.indexOf(ans), exp: full, src: srcOf(it), it };
+  const list = TQ[it.id]; if (!list) return null;
+  const e = list[Math.floor(Math.random() * list.length)];
+  const opts = shuffle([e.a, ...shuffle(e.d).slice(0, 3)]);
+  const ctx = e.ctx ? esc(e.ctx).replace("\u0001", "<b>(　　)</b>") : "";
+  return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), exp: runsHTML(it.a, false), src: srcOf(it), it };
 }
 function startTest() {
   // 파트별로 고르게: 파트를 돌아가며 한 문제씩
@@ -910,6 +885,7 @@ $("#check-back").onclick = async () => {
   show("v-unit"); renderUnit();
 };
 $("#go-test").onclick = startTest;
+if (!(D.tq && D.tq.length)) $("#go-test").style.display = "none"; // 문제 은행이 없는 데이터에서는 TEST를 숨김
 $("#go-km").onclick = () => { U = "KM"; filter = "all"; UNIT_FROM = "home"; CUR_P = null; $("#unit-back-t").textContent = "홈"; show("v-unit"); renderKM(); };
 document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { S.mode = b.dataset.mode; save(); const y = scrollY; renderUnit(); scrollTo(0, y); });
 document.querySelectorAll("[data-vmode]").forEach(b => b.onclick = () => { S.vmode = b.dataset.vmode; save(); const y = scrollY; values(); scrollTo(0, y); });
