@@ -376,7 +376,7 @@ p { margin: 0; text-wrap: pretty; }
   <!-- 표지 · 차례 -->
   <section class="view" id="v-toc">
     <header class="cover"><h1>RM TEST</h1><p class="kicker">핵심 개념 총정리</p></header>
-    <button class="urow test top" id="go-test"><span class="un">T</span><span class="ut"><b>TEST 50</b><small id="test-sub"></small></span><span class="us"><span class="pct" id="test-last"></span></span></button>
+    <button class="urow test top" id="go-test"><span class="un">T</span><span class="ut"><b>TEST 50</b></span><span class="us"><span class="pct" id="test-last"></span></span></button>
     <div class="quick">
       <button class="qk" id="go-next"><small>이어서 외우기</small><b id="next-t"></b><span id="next-s"></span></button>
       <button class="qk" id="go-km"><small>KM 기출</small><b>기출 포인트</b><span id="km-sub"></span></button>
@@ -576,7 +576,6 @@ function toc() {
 
   const tot = ITEMS.length, k = { 2: 0, 1: 0, 0: 0 };
   ITEMS.forEach(i => { const r = stOf(i.id); if (r != null) k[r]++; });
-  $("#test-sub").textContent = `${tot}항목에서 매번 새로 50문제 · KM 기출 20문제 포함`;
   $("#km-sub").textContent = D.km ? `주제 ${D.km.length}개 · ${new Set(D.km.flatMap(k => k.ids)).size}항목 · 면접 질문` : "";
   $("#go-km").hidden = !D.km;
   $("#test-last").textContent = S.test?.runs ? `최근 ${S.test.last}점` : "";
