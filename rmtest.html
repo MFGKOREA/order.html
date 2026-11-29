@@ -169,6 +169,7 @@ p { margin: 0; text-wrap: pretty; }
 .items { list-style: none; margin: 6px 0 0; padding: 0; }
 .it { position: relative; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 0 8px; padding: 18px 2px 18px 0; border-bottom: 1px solid var(--line); }
 .it[hidden] { display: none; }
+.it .no.nw::after { content: ""; display: block; width: 4px; height: 4px; border-radius: 50%; background: var(--or); margin-top: 4px; }
 .it .no { font-size: 11.5px; font-weight: 700; color: var(--or); padding-top: 2px; letter-spacing: -0.02em; }
 .it .k { font-size: 13px; color: var(--muted); line-height: 1.5; padding-right: 22px; }
 .it .k .tag { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; font-weight: 800; line-height: 17px; color: var(--or-text); box-shadow: inset 0 0 0 1px currentColor; vertical-align: 1px; }
@@ -324,7 +325,7 @@ p { margin: 0; text-wrap: pretty; }
 
   <!-- 표지 · 차례 -->
   <section class="view" id="v-toc">
-    <header class="cover"><h1>RM TEST</h1><p class="kicker">핵심 개념 정리집</p></header>
+    <header class="cover"><h1>RM TEST</h1><p class="kicker">핵심 개념 총정리</p></header>
     <button class="dday" id="dday" aria-label="시험일 바꾸기">
       <span class="d" id="dd-d"></span>
       <span class="t"><b id="dd-t"></b><span id="dd-s"></span></span>
@@ -390,9 +391,14 @@ const itemsOf = u => ITEMS.filter(i => i.u === u);
 const unitOfQ = q => { const m = String(q.ch || "").match(/^(\d{2}|A)\b/); return m ? m[1] : null; };
 
 /* ───── 저장 (이 기기 안에만) ───── */
-const KEY = "rmstudy.v1";
+// v2: 총정리 2000으로 항목 번호가 바뀌어 기록을 새로 시작 (시험일·보기 설정은 옮김)
+const KEY = "rmstudy.v2";
 let S = { it: {}, q: {}, mode: "value", vmode: "show", exam: "2026-12-08", log: {} };
-try { const raw = localStorage.getItem(KEY); if (raw) S = Object.assign(S, JSON.parse(raw)); } catch (e) {}
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) S = Object.assign(S, JSON.parse(raw));
+  else { const o = JSON.parse(localStorage.getItem("rmstudy.v1") || "null"); if (o) ["exam", "mode", "vmode", "tip"].forEach(k => { if (o[k] != null) S[k] = o[k]; }); }
+} catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ───── 날짜 · 간격 반복 ───── */
@@ -545,7 +551,7 @@ function itemHTML(it) {
   const ans = hideAll ? `<span class="sh">${runsHTML(it.a, false)}</span>` : runsHTML(it.a, hideVal);
   const ref = it.r ? `<span class="ref">${esc(it.r)}</span>` : "";
   return `<li class="it${hid ? " hid" : ""}" data-id="${it.id}"${hid ? ` tabindex="0" role="button" aria-label="${esc(it.k)} · 눌러서 기준 보기"` : ""}>
-    <span class="no">${it.r || it.g ? "" : esc(it.n)}</span>
+    <span class="no${it.nw ? " nw" : ""}">${it.r || it.g ? "" : esc(it.n)}</span>
     <div><p class="k">${ref}${esc(it.k)}</p><p class="a">${ans}</p></div>
     <span class="mark${r != null ? " r" + r : ""}${due ? " due" : ""}"></span>
   </li>`;
