@@ -22,7 +22,7 @@ label-list 에 쓸 수 있는 세션(GW 총괄)이 아래 글을 받아 붙이�
 ```text
 order.html 쪽 클로드가 GW Agent 1.17.11 패치를 만들어 두었어. 받아서 붙이고 내보내 줘.
 1. label-list main 최신에서:
-   curl -sL https://raw.githubusercontent.com/MFGKOREA/order.html/main/docs/aside/handoff/label-list-gw-agent-1.17.11.patch -o /tmp/gw-1.17.11.patch
+   curl -sL https://raw.githubusercontent.com/MFGKOREA/order.html/70d5365/docs/aside/handoff/label-list-gw-agent-1.17.11.patch -o /tmp/gw-1.17.11.patch
    git am /tmp/gw-1.17.11.patch   (안 붙으면 멈추고 알려 줘)
 2. cd gw-agent && zip -r -X ../gw-agent.zip . && cd ..  (zip 은 패치에 없음)
 3. 시험: node order-src/test/gw/auto.test.mjs · hr-due.test.mjs · periodic.test.mjs · diag.test.mjs — 모두 통과해야 함
