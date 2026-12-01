@@ -130,18 +130,26 @@
   // 우편함: GitHub 이슈를 30초마다 봄. 바뀐 게 없으면 GitHub 가 304(안 바뀜)로 답해 횟수 제한에 안 걸림(ETag)
   const REPO_API = "https://api.github.com/repos/MFGKOREA/order.html", MAIL_EVERY = Math.max(3e3, +(Q.get("mailEvery") || 30e3));
   let mailRaw = [], mail = [], mailAt = 0, mailEtag = "", mailNext = 0, mailErr = "";
-  const MAIL = self.AsideMail, approved = {}, cmEtag = {}, cmRaw = {}; let cmNext = 0, taskShown = "";
-  // 지금 할 우편함 일의 댓글만 1분마다 봄 (KM 의 '승인' 댓글이 있나). 바뀐 게 없으면 304
-  async function pollComments(now, n) {
-    if (!n || now < cmNext) return;
-    cmNext = now + Math.max(MAIL_EVERY, 60e3 * (MAIL_EVERY < 30e3 ? MAIL_EVERY / 30e3 : 1));
+  const MAIL = self.AsideMail; let taskShown = "", cmEtag = "", cmNext = 0, cmAll = [], cmOne = {}, cmOneEtag = {};
+  // 댓글로 차례를 봄 (우편함 규칙 mailState): 최근 30일 댓글을 한 번에 받고(바뀐 게 없으면 304),
+  //  오래 열린 글이라 댓글이 모자라면 그 글만 따로 다 받음 → '답 옴'·'막힘'인 글은 KM 이 다시 말할 때까지 안 띄우고, KM '승인'도 앎
+  async function syncComments(now) {
+    if (now < cmNext) return;
+    cmNext = now + MAIL_EVERY;
     try {
-      const res = await fetch(REPO_API + "/issues/" + n + "/comments?per_page=100", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmEtag[n] ? { "If-None-Match": cmEtag[n] } : {}), cache: "no-store" });
-      if (res.ok) { cmRaw[n] = await res.json(); cmEtag[n] = res.headers.get("ETag") || ""; }
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const res = await fetch(REPO_API + "/issues/comments?since=" + since + "&per_page=100&sort=updated&direction=desc", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmEtag ? { "If-None-Match": cmEtag } : {}), cache: "no-store" });
+      if (res.ok) { cmAll = await res.json(); cmEtag = res.headers.get("ETag") || ""; }
     } catch (e) {}
-    const it = mailRaw.find((x) => x.number === n), x = it && MAIL.parseIssue(it);
-    if (x) approved[n] = MAIL.mailState(x, cmRaw[n] || []).approved;
+    let extra = 0;
+    for (const it of mailRaw) {
+      const seen = cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + it.number)).length;
+      if ((it.comments || 0) <= seen || extra >= 3) continue;
+      extra++;
+      try { const r = await fetch(REPO_API + "/issues/" + it.number + "/comments?per_page=100", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmOneEtag[it.number] ? { "If-None-Match": cmOneEtag[it.number] } : {}), cache: "no-store" }); if (r.ok) { cmOne[it.number] = await r.json(); cmOneEtag[it.number] = r.headers.get("ETag") || ""; } } catch (e) {}
+    }
   }
+  const commentsOf = (n) => cmOne[n] && cmOne[n].length >= cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + n)).length ? cmOne[n] : cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + n));
   async function pollMail(now) {
     if (!ROLE || now < mailNext) return;
     mailNext = now + MAIL_EVERY;
@@ -151,7 +159,8 @@
       else if (res.ok) { mailRaw = await res.json(); mailEtag = res.headers.get("ETag") || ""; mailAt = Date.now(); mailErr = ""; }
       else { const lim = res.status === 403 || res.status === 429; mailErr = lim ? `GitHub 횟수 제한 — ${Math.round(MAIL_EVERY * 10 / MIN)}분 쉼` : "GitHub 응답 " + res.status; mailNext = now + (lim ? 10 : 2) * MAIL_EVERY; }
     } catch (e) { mailErr = "GitHub 에 못 닿음"; mailNext = now + 2 * MAIL_EVERY; }
-    mail = MAIL.mailFor(mailRaw, ROLE).map((x) => Object.assign(x, { approved: !!approved[x.n] }));
+    await syncComments(now);
+    mail = MAIL.mailFor(mailRaw, ROLE, commentsOf);
   }
   if (Q.get("fresh")) { ls.set("asideDeskSt", "{}"); ls.set("asideDeskLog", "[]"); } // ?fresh=1 : 기억해 둔 것을 지우고 처음부터
   let st = {}; try { st = JSON.parse(ls.get("asideDeskSt") || "{}") || {}; } catch (e) { st = {}; }
@@ -225,7 +234,7 @@
     $("mailList").replaceChildren(...mailRaw.map(MAIL.parseIssue).filter((x) => x && x.hub).sort((a, b) => (b.trusted - a.trusted) || ((b.to === ROLE) - (a.to === ROLE)) || (b.urgent - a.urgent) || (a.at - b.at)).slice(0, 12).map((x) => {
       const li = document.createElement("li"), a = document.createElement("a");
       a.href = x.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `#${x.n} ${x.title}`;
-      const st = !x.trusted ? "⚠ 모르는 사람이 씀(무시)" : x.blocked ? "⛔ 막힘" : x.doing ? "🔄 하는 중" : "🆕 기다림";
+      const ms = x.trusted && MAIL.mailState(x, commentsOf(x.n)), st = !x.trusted ? "⚠ 모르는 사람이 씀(무시)" : `${ms.emoji} ${ms.label}`;
       li.append(document.createTextNode((x.to === ROLE && x.trusted ? "👉 " : "") + (x.urgent ? "⚡ " : "")), a, document.createTextNode(` · ${x.to ? MAIL.ROLES[x.to] : "받는 쪽 없음"} · ${st}${x.risk ? " · 🔒" : ""}`));
       return li;
     }));
@@ -250,7 +259,6 @@
       catch (e) { netOk = false; }
       await readPlan(now);
       await pollMail(now);
-      if (mail[0]) { await pollComments(now, mail[0].n); mail = mail.map((x) => Object.assign(x, { approved: !!approved[x.n] })); }
       if (!fullAt && !fullFailAt) await readFull(now);
       let r;
       for (let k = 0; k < 2; k++) { // 판단이 "시트 전체가 필요하다"고 하면 읽고 한 번 더

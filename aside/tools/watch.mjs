@@ -12,11 +12,12 @@ import { fileURLToPath } from "url";
 const require = createRequire(import.meta.url), HERE = path.dirname(fileURLToPath(import.meta.url)), REPO_DIR = path.resolve(HERE, "../..");
 require("../mail-core.js"); require("../watch-core.js");
 const W = globalThis.AsideWatch, REPO = process.env.GITHUB_REPOSITORY || "MFGKOREA/order.html", WRITE = process.argv.includes("--write");
+const API_BASE = (process.env.HUB_API_BASE || "https://api.github.com").replace(/\/$/, ""); // 시험에서는 가짜 GitHub 주소
 const say = (m) => console.log(m);
 
 async function gh(method, p, body) {
   if (process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_TOKEN) {
-    const r = await fetch("https://api.github.com/" + p, { method, headers: { Authorization: "Bearer " + process.env.GITHUB_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch(API_BASE + "/" + p, { method, headers: { Authorization: "Bearer " + process.env.GITHUB_TOKEN, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     if (!r.ok) throw new Error(`GitHub ${method} ${p.split("?")[0]} → ${r.status}`);
     return r.status === 204 ? null : r.json();
   }
@@ -51,13 +52,15 @@ const openRaw = (await ghAll(`repos/${REPO}/issues?state=open&labels=hub`)).filt
 const byN = new Map(); [...raw, ...openRaw].forEach((it) => byN.set(it.number, it));
 const comments = await ghAll(`repos/${REPO}/issues/comments?since=${since}&sort=created&direction=asc`);
 const cOf = new Map(); comments.forEach((c) => { const n = +String(c.issue_url || "").split("/").pop(); if (!cOf.has(n)) cOf.set(n, []); cOf.get(n).push(c); });
+// 오래 열린 글은 8일보다 앞선 댓글이 있을 수 있음 → 댓글 수가 모자라면 그 글만 따로 다 받음 (차례를 잘못 보지 않게)
+for (const it of openRaw) if ((it.comments || 0) > (cOf.get(it.number) || []).length) cOf.set(it.number, await ghAll(`repos/${REPO}/issues/${it.number}/comments`));
 const issues = [...byN.values()].map((it) => W.slimIssue(it, cOf.get(it.number) || []));
 
 const MAIL = globalThis.AsideMail;
 const items = [...byN.values()].map((it) => { const x = MAIL.parseIssue(it); return x && x.hub && x.trusted ? Object.assign(x, { s: MAIL.mailState(x, cOf.get(it.number) || []) }) : null; }).filter(Boolean);
 const b = W.board(now, { full, light, issues, items });
 const md = b.md + (sheetNote ? `\n\n_${sheetNote}_` : "");
-const ns = W.nudges(now, issues);
+const ns = W.nudges(now, items);
 say(`우편함 글 ${issues.filter((x) => x.hub).length}개 (열린 것 ${issues.filter((x) => x.hub && x.state === "open").length}) · 지금 볼 것 ${b.warn.length}개 · 늦은 일 알림 ${ns.length}개${sheetNote ? " · " + sheetNote : ""}`);
 
 let boardIssue = issues.find((x) => x.board && x.state === "open");

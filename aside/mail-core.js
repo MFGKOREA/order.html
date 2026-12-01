@@ -33,9 +33,13 @@
     };
   }
   // 이 자리(role)가 할 일: 믿을 수 있는 · 열린 · 막히지 않은 것. 급한 것 → 하던 것 → 오래된 것 순
-  function mailFor(issues, role) {
+  //  commentsOf(n) 를 주면 댓글 대화로 차례를 봄: 받는 쪽이 이미 답했거나(답 옴) 막혔다고 했으면(막힘) KM 이 다시 말할 때까지 빼 둠
+  const ACTIONABLE = { new: 1, doing: 1, ok: 1 };
+  function mailFor(issues, role, commentsOf) {
     if (!ROLES[role]) return [];
     return (Array.isArray(issues) ? issues : []).map(parseIssue).filter((x) => x && x.hub && x.trusted && !x.blocked && x.to === role && x.state === "open")
+      .map((x) => { if (typeof commentsOf !== "function") return x; const st = mailState(x, commentsOf(x.n) || []); return Object.assign(x, { s: st, approved: st.approved, doing: x.doing || st.key === "doing" }); })
+      .filter((x) => !x.s || ACTIONABLE[x.s.key])
       .sort((a, b) => (b.urgent - a.urgent) || (b.doing - a.doing) || (a.at - b.at) || (a.n - b.n));
   }
 
@@ -46,24 +50,31 @@
     const w = WHO.find(([, re]) => re.test(body)), rest = w ? body.replace(w[1], "").trim() : body;
     const k = /^(결과|진행|막힘|질문|확인)\s*[:：]/.exec(rest);
     const owner = /^OWNER$/.test(String((c && c.author_association) || ""));
-    return { who: w ? w[0] : "", kind: k ? k[1] : "", text: (k ? rest.slice(k[0].length) : rest).split("\n")[0].trim().slice(0, 140), at, approve: owner && !w && /^승인\b|^승인$/.test(body), bot: /\[bot\]$/.test(((c && c.user) || {}).login || "") };
+    return { who: w ? w[0] : "", kind: k ? k[1] : "", text: (k ? rest.slice(k[0].length) : rest).split("\n")[0].trim().slice(0, 140), at, approve: owner && !w && /^승인(\s|$|[.!])/.test(body), bot: /\[bot\]$/.test(((c && c.user) || {}).login || ""), raw: body.slice(0, 400) };
   }
   // 글의 지금 상태 (화면 셋이 같은 말을 씀)
   const STATE = {
     done: { emoji: "✅", label: "끝" }, blocked: { emoji: "⛔", label: "막힘" }, ok: { emoji: "🔒", label: "승인 필요" },
     answered: { emoji: "💬", label: "답 옴" }, doing: { emoji: "🔄", label: "하는 중" }, new: { emoji: "🆕", label: "기다림" },
   };
+  // 차례는 '마지막에 누가 말했나'로: 받는 쪽이 마지막이면 그 말(결과·막힘·진행)대로, KM 이 마지막이면(승인·더 묻기) 받는 쪽 차례
+  //  turnAt = 받는 쪽 차례가 된 때(글을 연 때 또는 KM 의 마지막 말) — 관제가 '늦었나'를 여기서부터 셈
   function mailState(x, comments) {
-    const cs = (Array.isArray(comments) ? comments : []).map(readComment).filter((c) => !c.bot).sort((a, b) => a.at - b.at);
-    const mine = cs.filter((c) => c.who && (c.who === x.to || !x.to));
-    const reply = mine.length ? mine[mine.length - 1] : null, approved = cs.some((c) => c.approve);
+    const cs = (Array.isArray(comments) ? comments : []).map((c) => Object.assign(readComment(c), { trusted: TRUST.test(String((c && c.author_association) || "")) })).sort((a, b) => a.at - b.at);
+    const human = cs.filter((c) => !c.bot);
+    const mine = human.filter((c) => c.who && (c.who === x.to || !x.to)), reply = mine.length ? mine[mine.length - 1] : null;
+    const km = human.filter((c) => !c.who && c.trusted), lastKm = km.length ? km[km.length - 1] : null;
+    const approved = human.some((c) => c.approve), markers = cs.filter((c) => c.bot).map((c) => (/<!--\s*(watch:[\w:-]+)\s*-->/.exec(c.raw || "") || [])[1]).filter(Boolean);
+    const agentLast = reply && (!lastKm || reply.at > lastKm.at);
     let key = "new";
     if (x.state === "closed") key = "done";
-    else if (x.blocked || (reply && reply.kind === "막힘")) key = "blocked";
-    else if (reply && reply.kind === "결과") key = "answered";
+    else if (x.blocked) key = "blocked";
+    else if (agentLast && reply.kind === "결과") key = "answered";
+    else if (agentLast && reply.kind === "막힘") key = "blocked";
     else if (x.risk && !approved) key = "ok";
-    else if (x.doing || (reply && (reply.kind === "진행" || reply.kind === "질문"))) key = "doing";
-    return Object.assign({ key, approved, reply }, STATE[key]);
+    else if (x.doing || (agentLast && (reply.kind === "진행" || reply.kind === "질문"))) key = "doing";
+    const turnAt = Math.max(x.at || 0, lastKm ? lastKm.at : 0);
+    return Object.assign({ key, approved, reply, turnAt, markers, kmAt: lastKm ? lastKm.at : 0 }, STATE[key]);
   }
 
   // 답 댓글 틀: 첫머리가 정확해야 관제·상황판이 누가 답했는지 앎 (label-list ai-protocol 3장: 결론 → 근거 → 확인 필요)

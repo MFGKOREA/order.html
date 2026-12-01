@@ -35,6 +35,7 @@
   }
   // 댓글 첫머리로 누가 썼는지: [매장 어사이드] · [집 어사이드] · [클로드] · (그록) · 그 밖
   function whoSaid(body) {
+    if (G.AsideMail) return G.AsideMail.readComment({ body }).who; // 우편함 규칙과 같은 읽기 (짧은 첫머리 [매장] 도)
     const b = String(body || "").trim();
     if (/^\[매장 어사이드\]/.test(b)) return "store";
     if (/^\[집 어사이드\]/.test(b)) return "home";
@@ -53,17 +54,26 @@
     return m;
   }
 
-  // 늦은 일 알림: 믿을 수 있는 사람이 연 열린 우편함 글 가운데, 받는 쪽의 첫 답이 SLA 를 넘긴 것 → 한 번만 댓글
-  function nudges(now, issues) {
+  // 늦은 일 알림: 받는 쪽 차례(mail-core 의 상태 new·ok)인데 기준 시간을 넘긴 글에, 그 차례마다 한 번
+  //  하는 중(doing)이라 했는데 오래 소식이 없으면 그것도 한 번. items = mail-core parseIssue + { s: mailState }
+  //  차례는 '글을 연 때 또는 KM 이 마지막으로 말한 때'부터 셈 → KM 이 더 물으면 다시 셈, 받는 쪽이 답하면 멈춤
+  function nudges(now, items) {
     const out = [];
-    for (const x of issues) {
-      if (!x.hub || !x.trusted || x.state !== "open" || x.blocked || !SLA[x.to]) continue;
-      const answered = x.comments.some((c) => c.who === x.to) || (x.to === "grok" && grokAnswered(x, issues));
-      const marker = `watch:late:${x.to}`;
-      if (answered || x.comments.some((c) => c.marker === marker)) continue;
-      const late = busyMinutes(x.at, now, SLA[x.to].hours), limit = x.urgent ? Math.max(30, SLA[x.to].min / 4) : SLA[x.to].min;
-      if (late < limit) continue;
-      out.push({ n: x.n, marker, body: `⏰ ${x.urgent ? "⚡ 급한 일 · " : ""}${ROLES[x.to]} 의 답이 아직 없어요 (${Math.round(late / 60 * 10) / 10}시간${SLA[x.to].hours ? " · 영업시간 기준" : ""}).\n${x.to === "store" || x.to === "home" ? "책상 화면이 열려 있는지, 어사이드 되풀이 일(5분마다)이 켜져 있는지 봐 주세요." : x.to === "grok" ? "그록에게 \"우편함 봐\" 라고 말해 주세요." : "클로드에게 \"우편함 봐\" 라고 말해 주세요."}\n\n<!-- ${marker} -->` });
+    for (const x of items || []) {
+      if (!x || !x.hub || !x.trusted || x.state !== "open" || !SLA[x.to] || !x.s) continue;
+      const rule = SLA[x.to], limit = x.urgent ? Math.max(30, rule.min / 4) : rule.min;
+      let since = 0, kind = "";
+      if (x.s.key === "new" || x.s.key === "ok") { since = x.s.turnAt || x.at; kind = "late"; }
+      else if (x.s.key === "doing" && x.s.reply && x.s.reply.at > (x.s.kmAt || 0)) { since = x.s.reply.at; kind = "stall"; }
+      else continue;
+      const marker = `watch:${kind}:${x.to}:${Math.floor(since / MIN)}`;
+      if ((x.s.markers || []).includes(marker)) continue;
+      const late = busyMinutes(since, now, rule.hours);
+      if (late < (kind === "stall" ? Math.max(limit * 2, 4 * 60) : limit)) continue;
+      const hrs = Math.round(late / 60 * 10) / 10, where = rule.hours ? " · 영업시간 기준" : "";
+      const tip = x.to === "store" || x.to === "home" ? "책상 화면이 열려 있는지, 어사이드 되풀이 일(5분마다)이 켜져 있는지 봐 주세요." : x.to === "grok" ? "그록에게 \"우편함 봐\" 라고 말해 주세요." : "클로드에게 \"우편함 봐\" 라고 말해 주세요.";
+      const head = kind === "stall" ? `⏳ ${ROLES[x.to]} 가 '하는 중'이라 한 뒤 ${hrs}시간${where} 소식이 없어요.` : `⏰ ${x.urgent ? "⚡ 급한 일 · " : ""}${ROLES[x.to]} 의 답이 아직 없어요 (${hrs}시간${where}).`;
+      out.push({ n: x.n, marker, kind, body: `${head}\n${tip}\n\n<!-- ${marker} -->` });
     }
     return out;
   }

@@ -44,5 +44,9 @@ jobs:
         run: node aside/test/sim/e2e-mailpage.mjs
       - name: 기능 시험 화면
         run: node aside/test/sim/e2e-selftest.mjs
-      - name: 가상 30일
+      - name: 한 바퀴 (폰 → GitHub → 책상 → 어사이드 → 관제)
+        run: node aside/test/sim/e2e-loop.mjs
+      - name: 가상 30일 (매장 일)
         run: node aside/test/bt/schedule.mjs --days 30 --seed 1
+      - name: 가상 30일 (우편함 한 바퀴 · 씨앗 5개 · 꺼짐·휴가)
+        run: node aside/test/bt/loop.mjs --days 30 --seeds --quiet
