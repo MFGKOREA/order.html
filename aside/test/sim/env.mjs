@@ -58,12 +58,16 @@ export async function start(o = {}) {
   // 읽기 코드의 기다림을 시험용으로 줄임 (label-list 시험과 같은 값)
   await ctx.addInitScript((t) => { window.__salesTest = t; }, o.salesTest || { q: 8000, emptyWait: 1200, retry: [300, 600], progEvery: 1500 });
   // 가짜 GitHub 이슈 목록 (ETag 를 주고, 같으면 304) — gh.issues 를 바꾸면 다음 확인 때 보임. gh.down = 500 · gh.limit = 403
-  const gh = { issues: [], hits: 0, n304: 0, down: false, limit: false };
+  //  /issues/comments → gh.comments · /issues → state·labels 로 거름 (상태가 없는 글은 열린 것으로)
+  const gh = { issues: [], comments: [], hits: 0, n304: 0, down: false, limit: false };
   await ctx.route("https://api.github.com/**", (r) => {
     gh.hits++;
     if (gh.down) return r.fulfill({ status: 500, body: "{}" });
     if (gh.limit) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ message: "API rate limit exceeded" }) });
-    const body = JSON.stringify(gh.issues), etag = '"' + body.length + "-" + [...body].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) + '"';
+    const u = new URL(r.request().url()), st = u.searchParams.get("state") || "open", lb = u.searchParams.get("labels");
+    const one = /\/issues\/(\d+)\/comments$/.exec(u.pathname);
+    const list = one ? gh.comments.filter((c) => String(c.issue_url || "").endsWith("/issues/" + one[1])) : /\/issues\/comments$/.test(u.pathname) ? gh.comments : gh.issues.filter((x) => (st === "all" || (x.state || "open") === st) && (!lb || (x.labels || []).some((l) => (l.name || l) === lb)));
+    const body = JSON.stringify(list), etag = '"' + body.length + "-" + [...body].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) + '"';
     if (r.request().headers()["if-none-match"] === etag) { gh.n304++; return r.fulfill({ status: 304, headers: { ETag: etag, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag" } }); }
     r.fulfill({ status: 200, contentType: "application/json", body, headers: { ETag: etag, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag" } });
   });

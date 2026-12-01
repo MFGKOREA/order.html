@@ -7,7 +7,7 @@ import path from "path";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 const require = createRequire(import.meta.url), HERE = path.dirname(fileURLToPath(import.meta.url)), REPO = path.resolve(HERE, "../..");
-require("../desk-core.js");
+require("../mail-core.js"); require("../desk-core.js");
 const LL = [process.env.LABEL_LIST, path.resolve(REPO, "../mfgkorea/label-list"), path.resolve(REPO, "../label-list"), "/home/user/mfgkorea/label-list"].filter(Boolean).find((p) => fs.existsSync(path.join(p, "gw-agent/periodic.js")));
 if (LL) { require(path.join(LL, "gw-agent/auto.js")); require(path.join(LL, "gw-agent/periodic.js")); }
 const D = globalThis.AsideDesk, MIN = 60e3;
@@ -242,12 +242,12 @@ test("우편함 일: 할 일이 없을 때 TASK · 읽기·발주 대기가 먼�
   let r = D.decide({ now: t, cfg: undefined, st: {}, light: {}, mail });
   assert.equal(r.instr.code, "TASK"); assert.equal(r.instr.n, 5); assert.match(r.instr.url, /issues\/5$/); assert.match(r.instr.why, /#5 행사 일정 찾기/);
   assert.equal(posts(r).length, 0, "우편함 일은 시트에 아무것도 안 씀");
-  assert.ok(D.steps(r.instr).some((x) => /결과:/.test(x)));
+  assert.ok(D.steps(r.instr).some((x) => /결과 댓글 복사/.test(x)));
   r = D.decide({ now: t, cfg: { reads: "live" }, st: {}, light: { salesPush: { id: 7, at: t, status: "pending" } }, mail }); assert.equal(r.instr.code, "READ", "들어온 읽기 요청이 먼저");
   r = D.decide({ now: t, cfg: { orders: "live" }, st: {}, light: {}, mail }); assert.equal(r.instr.code, "ARM", "발주 대기 탭이 꺼져 있으면 그게 먼저");
   r = D.decide({ now: t, cfg: { orders: "live" }, st: {}, light: { misAgent: { at: t, grid: true, ver: "5" } }, mail }); assert.equal(r.instr.code, "TASK");
   const risky = D.mailFor([issue(6, { body: "### 받는 쪽\n\n매장 어사이드\n\n### 되돌릴 수 없는 일\n\n있음 — KM 승인 댓글 뒤에만", labels: ["hub"] })], "store");
-  r = D.decide({ now: t, st: {}, light: {}, mail: risky }); assert.equal(r.instr.risk, 1); assert.ok(D.steps(r.instr).some((x) => /승인/.test(x) && /⚠️/.test(x)));
+  r = D.decide({ now: t, st: {}, light: {}, mail: risky }); assert.equal(r.instr.risk, 1); assert.ok(D.steps(r.instr).some((x) => /🔒 KM 승인 전/.test(x)));
 });
 
 test("우편함 일: 멈춤 중이어도 함 · 우편함 일 하느라 읽기를 못 시작하면 실패로 세지 않음", () => {

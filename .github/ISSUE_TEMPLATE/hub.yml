@@ -12,6 +12,7 @@ body:
     id: to
     attributes:
       label: 받는 쪽
+      description: "매장 어사이드 = 매장 PC · GW·MIS / 집 어사이드 = 웹 · Apps Script / 폰 그록 봇 = 폰에서 짧은 조사 / 클로드 = 앱·코드 고치기"
       options:
         - 매장 어사이드
         - 집 어사이드
@@ -38,6 +39,16 @@ body:
     attributes:
       label: 보고 모양
       placeholder: 결과 3줄 + 표 (이 글에 댓글)
+  - type: dropdown
+    id: urgent
+    attributes:
+      label: 급한 정도
+      description: 급함이면 받는 쪽이 먼저 하고, 답이 늦으면 더 빨리 알립니다 (라벨 urgent 도 붙여 주세요)
+      options:
+        - 보통
+        - 급함
+    validations:
+      required: true
   - type: dropdown
     id: risk
     attributes:

@@ -10,7 +10,7 @@ import path from "path";
 import { createRequire } from "module";
 import { fileURLToPath } from "url";
 const require = createRequire(import.meta.url), HERE = path.dirname(fileURLToPath(import.meta.url)), REPO_DIR = path.resolve(HERE, "../..");
-require("../watch-core.js");
+require("../mail-core.js"); require("../watch-core.js");
 const W = globalThis.AsideWatch, REPO = process.env.GITHUB_REPOSITORY || "MFGKOREA/order.html", WRITE = process.argv.includes("--write");
 const say = (m) => console.log(m);
 
@@ -53,7 +53,9 @@ const comments = await ghAll(`repos/${REPO}/issues/comments?since=${since}&sort=
 const cOf = new Map(); comments.forEach((c) => { const n = +String(c.issue_url || "").split("/").pop(); if (!cOf.has(n)) cOf.set(n, []); cOf.get(n).push(c); });
 const issues = [...byN.values()].map((it) => W.slimIssue(it, cOf.get(it.number) || []));
 
-const b = W.board(now, { full, light, issues });
+const MAIL = globalThis.AsideMail;
+const items = [...byN.values()].map((it) => { const x = MAIL.parseIssue(it); return x && x.hub && x.trusted ? Object.assign(x, { s: MAIL.mailState(x, cOf.get(it.number) || []) }) : null; }).filter(Boolean);
+const b = W.board(now, { full, light, issues, items });
 const md = b.md + (sheetNote ? `\n\n_${sheetNote}_` : "");
 const ns = W.nudges(now, issues);
 say(`우편함 글 ${issues.filter((x) => x.hub).length}개 (열린 것 ${issues.filter((x) => x.hub && x.state === "open").length}) · 지금 볼 것 ${b.warn.length}개 · 늦은 일 알림 ${ns.length}개${sheetNote ? " · " + sheetNote : ""}`);

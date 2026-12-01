@@ -46,7 +46,7 @@ docs/aside/reports/ ── 피클이 감지 ──▶ KM 폰 알림
 
 **실시간으로 주고받는 길은 우편함(GitHub 이슈)입니다** → [`connect.md`](connect.md). 긴 지시서·보고서는 아래 폴더에 파일로 두고, 우편함 글에서 그 파일을 가리킵니다.
 - 우편함 전체: https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Ahub
-- 일 맡기기(폰): `https://mfgkorea.github.io/order.html/aside/link.html` · 그록 봇 안내: [`grok-guide.md`](grok-guide.md)
+- 일 맡기기(폰): `https://mfgkorea.github.io/order.html/aside/mail.html` · 그록 봇 안내: [`grok-guide.md`](grok-guide.md)
 - 클로드: `node aside/tools/hub.mjs list | new | say | close`
 
 ## 📏 규칙 원본 (label-list, 여기에 복사하지 않음)

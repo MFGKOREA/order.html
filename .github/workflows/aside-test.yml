@@ -40,6 +40,8 @@ jobs:
         run: node aside/test/sim/e2e-desk.mjs
       - name: 우편함
         run: node aside/test/sim/e2e-mail.mjs
+      - name: 폰 우편함
+        run: node aside/test/sim/e2e-mailpage.mjs
       - name: 기능 시험 화면
         run: node aside/test/sim/e2e-selftest.mjs
       - name: 가상 30일

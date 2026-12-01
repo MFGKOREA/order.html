@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "module";
-createRequire(import.meta.url)("../watch-core.js");
+createRequire(import.meta.url)("../mail-core.js"); createRequire(import.meta.url)("../watch-core.js");
 const W = globalThis.AsideWatch, MIN = 60e3, HOUR = 3600e3;
 const at = (day, hhmm) => Date.parse(`${day}T${hhmm}:00+09:00`);
 const raw = (n, o = {}) => ({ number: n, title: o.title || "일 " + n, state: o.state || "open", author_association: o.who || "OWNER", created_at: new Date(o.at).toISOString(), closed_at: o.closed ? new Date(o.closed).toISOString() : null, labels: (o.labels || ["hub", "to:store"]).map((name) => ({ name })), body: o.body || "" });
@@ -58,3 +58,28 @@ test("상황판: 값 없이 있다/없다·시각·건수 · 지금 볼 것", ()
   assert.ok(!b.warn.some((w) => /진단: vpn/.test(w)), "오래된 진단은 경고로 안 올림");
   assert.doesNotMatch(b.md, /5123456|987654|비밀메뉴|77/, "매출·수량·메뉴 이름이 안 새어 나감");
 });
+
+test("상황판: 열린 일을 하나하나 (상태·급함·답 첫 줄) · 최근 끝난 일", () => {
+  const M = globalThis.AsideMail, now = at("2026-12-01", "14:00");
+  const mk = (n, o) => { const x = M.parseIssue(raw(n, o)); return Object.assign(x, { s: M.mailState(x, o.cs || []) }); };
+  const items = [
+    mk(3, { at: at("2026-12-01", "10:00") }),
+    mk(4, { at: at("2026-12-01", "11:00"), labels: ["hub", "to:store", "urgent"], cs: [{ body: "[매장 어사이드] 결과: 행사 3개 찾음", created_at: new Date(at("2026-12-01", "12:00")).toISOString(), author_association: "COLLABORATOR", user: { login: "a" } }] }),
+    mk(5, { at: at("2026-11-30", "10:00"), state: "closed", closed: at("2026-12-01", "09:00"), cs: [{ body: "[매장 어사이드] 결과: 끝냄", created_at: new Date(at("2026-12-01", "08:00")).toISOString(), author_association: "COLLABORATOR", user: { login: "a" } }] }),
+  ];
+  const b = W.board(now, { items, issues: [] });
+  const lines = b.md.split("\n");
+  const i4 = lines.findIndex((l) => /#4 /.test(l)), i3 = lines.findIndex((l) => /#3 /.test(l));
+  assert.ok(i4 > 0 && i4 < i3, "급한 일이 먼저");
+  assert.match(lines[i4], /⚡ 💬 답 옴 · 매장 어사이드 · \[#4 /); assert.match(lines[i4], /행사 3개 찾음/);
+  assert.match(lines[i3], /🆕 기다림/);
+  assert.match(b.md, /### 최근 끝난 일\n- ✅ \[#5 /); assert.match(b.md, /끝냄/);
+});
+
+test("늦은 일 알림: 급한 일은 더 빨리 (매장 30분)", () => {
+  const now = at("2026-12-01", "15:00");
+  const xs = [W.slimIssue(raw(3, { at: at("2026-12-01", "14:20"), labels: ["hub", "to:store", "urgent"] }), []), W.slimIssue(raw(4, { at: at("2026-12-01", "14:20") }), [])];
+  const ns = W.nudges(now, xs);
+  assert.deepEqual(ns.map((x) => x.n), [3]); assert.match(ns[0].body, /⚡ 급한 일/);
+});
+

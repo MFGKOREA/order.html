@@ -10,7 +10,8 @@ GW Agent(크롬 확장)의 운전 자리를 매장 PC 어사이드가 맡기 위
 | `starter.js` | MIS 첫 화면 (어사이드가 실행) | 시작 코드: 읽기 코드·발주 대기 코드를 불러 옴. 섀도면 맞춰 보기까지 |
 | `verify-core.js` | 시작 코드 · 도구 · 시험 | 맞춰 보기 · 모양 검사 · 도착 지연 (순수 함수) |
 | `selftest.html` · `probe.js` | 매장 PC 어사이드 | 기능 시험 (스스로 채점) |
-| `link.html` | 폰 (KM · 그록 봇) | 우편함에 일 맡기는 링크 만들기 |
+| `mail.html` | 폰 (KM · 그록 봇) | 우편함: 보내기(추천·자주 쓰는 일·공개 글 점검·미리 보기) · 보기(상태·답 첫 줄) · `link.html` 은 여기로 넘김 |
+| `mail-core.js` | 우편함 화면 · 책상 · 관제 · 클로드 도구 | 우편함 규칙 (상태 · 댓글 틀 · 추천 · 점검 · 링크) |
 | `tools/hub.mjs` | 클로드 코드 | 우편함(GitHub 이슈) 목록·새 글·댓글·닫기·라벨 |
 | `tools/check.mjs` | 클로드 코드 | 시트 사본·상태·기준선·비교·섀도 결과 (건수만 찍음) |
 | `test/*.test.mjs` | — | 단위 시험 |
@@ -32,5 +33,6 @@ node aside/test/sim/e2e-starter.mjs
 node aside/test/sim/e2e-desk.mjs
 node aside/test/sim/e2e-selftest.mjs
 node aside/test/sim/e2e-mail.mjs
+node aside/test/sim/e2e-mailpage.mjs
 node aside/test/bt/schedule.mjs --days 30 --seed 1
 ```

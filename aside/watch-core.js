@@ -29,7 +29,7 @@
     return {
       n: it.number, title: String(it.title || "").slice(0, 80), state: it.state, to, labels,
       hub: labels.includes("hub"), epic: labels.includes("epic"), board: labels.includes("status-board"),
-      doing: labels.includes("doing"), blocked: labels.includes("blocked"), trusted: /^(OWNER|MEMBER|COLLABORATOR)$/.test(String(it.author_association || "")),
+      doing: labels.includes("doing"), blocked: labels.includes("blocked"), urgent: labels.includes("urgent") || /###\s*급한 정도[^\n]*\n+\s*급함/.test(it.body || ""), trusted: /^(OWNER|MEMBER|COLLABORATOR)$/.test(String(it.author_association || "")),
       at: Date.parse(it.created_at || "") || 0, closedAt: Date.parse(it.closed_at || "") || 0, comments: cs, pr: !!it.pull_request,
     };
   }
@@ -61,9 +61,9 @@
       const answered = x.comments.some((c) => c.who === x.to) || (x.to === "grok" && grokAnswered(x, issues));
       const marker = `watch:late:${x.to}`;
       if (answered || x.comments.some((c) => c.marker === marker)) continue;
-      const late = busyMinutes(x.at, now, SLA[x.to].hours);
-      if (late < SLA[x.to].min) continue;
-      out.push({ n: x.n, marker, body: `⏰ ${ROLES[x.to]} 의 답이 아직 없어요 (${Math.round(late / 60 * 10) / 10}시간${SLA[x.to].hours ? " · 영업시간 기준" : ""}).\n${x.to === "store" || x.to === "home" ? "책상 화면이 열려 있는지, 어사이드 되풀이 일(5분마다)이 켜져 있는지 봐 주세요." : x.to === "grok" ? "그록에게 \"우편함 봐\" 라고 말해 주세요." : "클로드에게 \"우편함 봐\" 라고 말해 주세요."}\n\n<!-- ${marker} -->` });
+      const late = busyMinutes(x.at, now, SLA[x.to].hours), limit = x.urgent ? Math.max(30, SLA[x.to].min / 4) : SLA[x.to].min;
+      if (late < limit) continue;
+      out.push({ n: x.n, marker, body: `⏰ ${x.urgent ? "⚡ 급한 일 · " : ""}${ROLES[x.to]} 의 답이 아직 없어요 (${Math.round(late / 60 * 10) / 10}시간${SLA[x.to].hours ? " · 영업시간 기준" : ""}).\n${x.to === "store" || x.to === "home" ? "책상 화면이 열려 있는지, 어사이드 되풀이 일(5분마다)이 켜져 있는지 봐 주세요." : x.to === "grok" ? "그록에게 \"우편함 봐\" 라고 말해 주세요." : "클로드에게 \"우편함 봐\" 라고 말해 주세요."}\n\n<!-- ${marker} -->` });
     }
     return out;
   }
@@ -126,6 +126,18 @@
     L1.push(`\n## 우편함`);
     L1.push(`| 받는 쪽 | 열린 일 | 하는 중 | 막힘 | 가장 오래된 |\n|---|---|---|---|---|`);
     per.forEach((r) => L1.push(`| ${r.join(" | ")} |`));
+    // 열린 일 하나하나 (상태는 mail-core 의 mailState 로 — 폰 우편함과 같은 말)
+    const items = Array.isArray(o.items) ? o.items : [], openItems = items.filter((x) => x.state === "open");
+    const ORDER = ["ok", "blocked", "answered", "new", "doing"];
+    if (openItems.length) {
+      L1.push(`\n### 열린 일`);
+      openItems.sort((a, b) => (b.urgent - a.urgent) || (ORDER.indexOf(a.s.key) - ORDER.indexOf(b.s.key)) || (a.at - b.at)).slice(0, 15).forEach((x) => {
+        const rp = x.s.reply && x.s.reply.text ? ` — “${x.s.reply.text.slice(0, 50)}”` : "";
+        L1.push(`- ${x.urgent ? "⚡ " : ""}${x.s.emoji} ${x.s.label} · ${ROLES[x.to] || "받는 쪽 없음"} · [#${x.n} ${String(x.title).replace(/^(⚡\s*)?\[[^\]]+\]\s*/, "").replace(/[\[\]]/g, "").slice(0, 50)}](${x.url}) · ${ago(now, x.at)}${rp}`);
+      });
+    }
+    const done7 = items.filter((x) => x.state === "closed" && now - x.closedAt < 7 * DAY).sort((a, b) => b.closedAt - a.closedAt).slice(0, 5);
+    if (done7.length) { L1.push(`\n### 최근 끝난 일`); done7.forEach((x) => L1.push(`- ✅ [#${x.n} ${String(x.title).replace(/^(⚡\s*)?\[[^\]]+\]\s*/, "").replace(/[\[\]]/g, "").slice(0, 50)}](${x.url}) · ${ago(now, x.closedAt)}${x.s.reply && x.s.reply.text ? ` — “${x.s.reply.text.slice(0, 50)}”` : ""}`)); }
     L1.push(`\n최근 7일 끝난 일 ${closed7.length}개${ttc.length ? ` · 끝내기까지 가운데 ${Math.round(ttc[Math.floor(ttc.length / 2)] * 10) / 10}시간` : ""}${strangers ? ` · 모르는 사람 글 ${strangers}개(무시)` : ""}`);
     if (fresh.length) { L1.push(`\n## 자료 (어제 = ${Y})`); L1.push(`| 무엇 | 됐나 | 시각 |\n|---|---|---|`); fresh.forEach((r) => L1.push(`| ${r.join(" | ")} |`)); }
     L1.push(`\n## 섀도 (GW Agent 와 맞춰 보기)`);

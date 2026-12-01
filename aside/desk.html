@@ -18,7 +18,14 @@
   #instr[data-code="STOP"] { border-color:var(--bad); }
   #instr[data-code="CLOSE"] { border-color:var(--ok); }
   #instr[data-code="TASK"] { border-color:var(--warn); }
-  a.task { display:inline-block; margin-top:8px; padding:8px 14px; border-radius:10px; background:var(--go); color:#fff; font-weight:800; text-decoration:none; }
+  a.task { display:inline-block; padding:8px 14px; border-radius:10px; background:var(--go); color:#fff; font-weight:800; text-decoration:none; }
+  .tchips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
+  .tchips span { font-size:13px; font-weight:800; padding:2px 10px; border-radius:99px; border:1px solid var(--line); }
+  .tchips span[data-k="risk"] { color:var(--warn); border-color:var(--warn); }
+  .tchips span[data-k="ok"] { color:var(--ok); border-color:var(--ok); }
+  dl.tf { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; margin:0 0 10px; padding:10px 12px; border-radius:10px; background:color-mix(in srgb, var(--line) 35%, transparent); }
+  dl.tf dt { color:var(--sub); font-size:13px; padding-top:2px; } dl.tf dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+  #replyBox { height:92px; margin-top:8px; }
   #instr .now { font-size:13px; color:var(--sub); }
   #instr .title { font-size:26px; font-weight:800; margin:2px 0 4px; }
   #instr .why { color:var(--sub); margin-bottom:8px; overflow-wrap:anywhere; }
@@ -46,7 +53,14 @@
     <div class="title" id="iTitle">불러오는 중</div>
     <div class="why" id="iWhy"></div>
     <ol id="iSteps"></ol>
-    <div id="taskBox" class="hide"><a class="task" id="taskLink" href="#" target="_blank" rel="noopener">우편함 글 열기</a></div>
+    <div id="taskBox" class="hide">
+      <div class="tchips" id="taskChips"></div>
+      <dl class="tf" id="taskFields"></dl>
+      <div class="row"><a class="task" id="taskLink" href="#" target="_blank" rel="noopener">우편함 글 열기</a>
+        <button type="button" data-reply="진행">진행 댓글 복사</button><button type="button" data-reply="결과">결과 댓글 복사</button><button type="button" data-reply="막힘">막힘 댓글 복사</button>
+        <span id="copied2" class="chip hide">복사됨 — 댓글 칸에 붙여 넣기</span></div>
+      <textarea id="replyBox" readonly spellcheck="false" aria-label="댓글 틀" placeholder="위 단추를 누르면 댓글 틀이 여기에도 나옵니다"></textarea>
+    </div>
     <div id="codeBox" class="hide">
       <div class="row"><b>시작 코드</b> <button id="copy" type="button">복사</button> <span id="copied" class="chip hide">복사됨</span></div>
       <textarea id="code" readonly spellcheck="false"></textarea>
@@ -99,6 +113,7 @@
 
 <script src="https://mfgkorea.github.io/label-list/gw-agent/auto.js"></script>
 <script src="https://mfgkorea.github.io/label-list/gw-agent/periodic.js"></script>
+<script src="mail-core.js"></script>
 <script src="desk-core.js"></script>
 <script>
 // 책상 화면: 20초마다 시트 상태를 보고 desk-core.js 의 판단을 화면에 보여 줌. 시트에 쓰는 것도 판단이 시킨 것만
@@ -115,6 +130,18 @@
   // 우편함: GitHub 이슈를 30초마다 봄. 바뀐 게 없으면 GitHub 가 304(안 바뀜)로 답해 횟수 제한에 안 걸림(ETag)
   const REPO_API = "https://api.github.com/repos/MFGKOREA/order.html", MAIL_EVERY = Math.max(3e3, +(Q.get("mailEvery") || 30e3));
   let mailRaw = [], mail = [], mailAt = 0, mailEtag = "", mailNext = 0, mailErr = "";
+  const MAIL = self.AsideMail, approved = {}, cmEtag = {}, cmRaw = {}; let cmNext = 0, taskShown = "";
+  // 지금 할 우편함 일의 댓글만 1분마다 봄 (KM 의 '승인' 댓글이 있나). 바뀐 게 없으면 304
+  async function pollComments(now, n) {
+    if (!n || now < cmNext) return;
+    cmNext = now + Math.max(MAIL_EVERY, 60e3 * (MAIL_EVERY < 30e3 ? MAIL_EVERY / 30e3 : 1));
+    try {
+      const res = await fetch(REPO_API + "/issues/" + n + "/comments?per_page=100", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmEtag[n] ? { "If-None-Match": cmEtag[n] } : {}), cache: "no-store" });
+      if (res.ok) { cmRaw[n] = await res.json(); cmEtag[n] = res.headers.get("ETag") || ""; }
+    } catch (e) {}
+    const it = mailRaw.find((x) => x.number === n), x = it && MAIL.parseIssue(it);
+    if (x) approved[n] = MAIL.mailState(x, cmRaw[n] || []).approved;
+  }
   async function pollMail(now) {
     if (!ROLE || now < mailNext) return;
     mailNext = now + MAIL_EVERY;
@@ -124,7 +151,7 @@
       else if (res.ok) { mailRaw = await res.json(); mailEtag = res.headers.get("ETag") || ""; mailAt = Date.now(); mailErr = ""; }
       else { const lim = res.status === 403 || res.status === 429; mailErr = lim ? `GitHub 횟수 제한 — ${Math.round(MAIL_EVERY * 10 / MIN)}분 쉼` : "GitHub 응답 " + res.status; mailNext = now + (lim ? 10 : 2) * MAIL_EVERY; }
     } catch (e) { mailErr = "GitHub 에 못 닿음"; mailNext = now + 2 * MAIL_EVERY; }
-    mail = D.mailFor(mailRaw, ROLE);
+    mail = MAIL.mailFor(mailRaw, ROLE).map((x) => Object.assign(x, { approved: !!approved[x.n] }));
   }
   if (Q.get("fresh")) { ls.set("asideDeskSt", "{}"); ls.set("asideDeskLog", "[]"); } // ?fresh=1 : 기억해 둔 것을 지우고 처음부터
   let st = {}; try { st = JSON.parse(ls.get("asideDeskSt") || "{}") || {}; } catch (e) { st = {}; }
@@ -169,10 +196,19 @@
     const i = r.instr, box = $("instr");
     box.dataset.code = i.code; box.dataset.mode = i.mode || ""; box.dataset.job = i.job || "";
     $("iCode").textContent = i.code; $("iSince").textContent = hm(i.since) + " 부터";
-    $("iTitle").textContent = i.title + (i.urgent ? " (급함)" : ""); $("iWhy").textContent = i.why || "";
+    $("iTitle").textContent = i.title; $("iWhy").textContent = i.why || "";
     $("iSteps").replaceChildren(...D.steps(i).map((s) => { const li = document.createElement("li"); li.textContent = s; return li; }));
     $("taskBox").classList.toggle("hide", i.code !== "TASK");
-    if (i.code === "TASK") $("taskLink").href = i.url || "#";
+    box.dataset.issue = i.code === "TASK" ? String(i.n) : ""; box.dataset.risk = i.risk ? "1" : ""; box.dataset.approved = i.approved ? "1" : "";
+    if (i.code === "TASK" && taskShown !== i.n + "|" + (i.approved ? 1 : 0)) {
+      taskShown = i.n + "|" + (i.approved ? 1 : 0);
+      $("taskLink").href = i.url || "#"; $("taskLink").textContent = `우편함 글 #${i.n} 열기`;
+      const chip = (k, t) => { const e = document.createElement("span"); e.dataset.k = k; e.textContent = t; return e; };
+      $("taskChips").replaceChildren(...[i.urgent ? chip("urgent", "⚡ 급함") : null, i.risk ? (i.approved ? chip("ok", "🔓 KM 승인 있음") : chip("risk", "🔒 KM 승인 전")) : null, chip("role", ROLE ? MAIL.ROLES[ROLE] + " 몫" : "")].filter(Boolean));
+      const it = mailRaw.find((x) => x.number === i.n), fl = MAIL.fieldsOf(it && it.body);
+      $("taskFields").replaceChildren(...[["할 일", fl.task || "(글을 열어 보세요)"], ["끝 기준", fl.done || "—"], ["보고 모양", fl.report || "결과 3줄 (댓글)"]].flatMap(([k, v]) => { const dt = document.createElement("dt"), dd = document.createElement("dd"); dt.textContent = k; dd.textContent = v; return [dt, dd]; }));
+      $("replyBox").value = "";
+    }
     const needCode = i.code === "READ" || i.code === "ARM";
     $("codeBox").classList.toggle("hide", !needCode);
     if (needCode) $("code").value = D.snippet(HERE, i.mode, i.job);
@@ -186,10 +222,11 @@
     $("cRole").textContent = "자리 " + (ROLE ? D.ROLES[ROLE] : "안 정함");
     $("cMail").textContent = !ROLE ? "우편함 안 봄" : mailErr ? "우편함 " + mailErr : `우편함 ${mail.length}개 · ${hm(mailAt)}`;
     $("mailNote").textContent = !ROLE ? "이 PC 자리를 정하면 봄" : mailErr || `${D.ROLES[ROLE]} 몫 ${mail.length}개 · 전체 ${mailRaw.filter((x) => !x.pull_request).length}개`;
-    $("mailList").replaceChildren(...mailRaw.map(D.parseIssue).filter((x) => x && x.hub).slice(0, 12).map((x) => {
+    $("mailList").replaceChildren(...mailRaw.map(MAIL.parseIssue).filter((x) => x && x.hub).sort((a, b) => (b.to === ROLE) - (a.to === ROLE) || (b.urgent - a.urgent) || (a.at - b.at)).slice(0, 12).map((x) => {
       const li = document.createElement("li"), a = document.createElement("a");
       a.href = x.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `#${x.n} ${x.title}`;
-      li.append(a, document.createTextNode(` · ${x.to ? D.ROLES[x.to] : "받는 쪽 없음"}${x.doing ? " · 하는 중" : ""}${x.blocked ? " · 막힘" : ""}${x.trusted ? "" : " · ⚠ 모르는 사람이 씀(무시)"}`));
+      const st = !x.trusted ? "⚠ 모르는 사람이 씀(무시)" : x.blocked ? "⛔ 막힘" : x.doing ? "🔄 하는 중" : "🆕 기다림";
+      li.append(document.createTextNode((x.to === ROLE ? "👉 " : "") + (x.urgent ? "⚡ " : "")), a, document.createTextNode(` · ${x.to ? MAIL.ROLES[x.to] : "받는 쪽 없음"} · ${st}${x.risk ? " · 🔒" : ""}`));
       return li;
     }));
     $("cCap").textContent = "이 PC " + ({ off: "보기만", shadow: "섀도까지", live: "실제까지" })[CAP] + (CAP === "off" && (want.reads !== "off" || want.orders !== "off") ? ` (시트 설정: 읽기 ${want.reads} · 발주 ${want.orders})` : "");
@@ -213,6 +250,7 @@
       catch (e) { netOk = false; }
       await readPlan(now);
       await pollMail(now);
+      if (mail[0]) { await pollComments(now, mail[0].n); mail = mail.map((x) => Object.assign(x, { approved: !!approved[x.n] })); }
       if (!fullAt && !fullFailAt) await readFull(now);
       let r;
       for (let k = 0; k < 2; k++) { // 판단이 "시트 전체가 필요하다"고 하면 읽고 한 번 더
@@ -231,6 +269,11 @@
   setInterval(tick, Math.max(TICK, 30e3)); tick();
 
   // ---- 단추 ----
+  document.querySelectorAll("[data-reply]").forEach((b) => { b.onclick = async () => {
+    const t = MAIL.replyTemplate(ROLE, b.dataset.reply); $("replyBox").value = t; $("replyBox").select();
+    try { await navigator.clipboard.writeText(t); } catch (e) { try { document.execCommand("copy"); } catch (e2) {} }
+    $("copied2").classList.remove("hide"); setTimeout(() => $("copied2").classList.add("hide"), 2500);
+  }; });
   $("copy").onclick = async () => { $("code").select(); try { await navigator.clipboard.writeText($("code").value); } catch (e) { document.execCommand("copy"); } $("copied").classList.remove("hide"); setTimeout(() => $("copied").classList.add("hide"), 1500); };
   document.querySelectorAll("[data-stuck]").forEach((b) => { b.onclick = async () => {
     if (CAP === "off") return; // 보기만 하는 PC 에서는 아무것도 안 함

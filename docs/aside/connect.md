@@ -37,7 +37,7 @@
 |---|---|---|---|---|
 | 1 | 우편함 만들기: 라벨 7개 · 글 양식 · 책상 우편함 · 링크 만들기 · 클로드 도구 · 연결 확인 글 4개(#3~#6) | 클로드 코드 | **완료 (12.01)** | 시험 통과 · 라벨·글 만들어짐 · 코드는 PR [#7](https://github.com/MFGKOREA/order.html/pull/7) |
 | 1-1 | **PR #7 을 main 에 합치기** (합쳐야 글 양식·안내서 링크·화면이 살아남) | **KM** | 대기 | PR #7 이 Merged |
-| 2 | **GitHub Pages 켜기** (책상·링크 화면 주소가 생김) | **KM** | 대기 | `https://mfgkorea.github.io/order.html/aside/link.html` 이 열림 |
+| 2 | **GitHub Pages 켜기** (책상·링크 화면 주소가 생김) | **KM** | 대기 | `https://mfgkorea.github.io/order.html/aside/mail.html` 이 열림 |
 | 3 | 어사이드용 GitHub 로그인 정하기 (아래 4장) | **KM** | 대기 | 매장·집 어사이드 브라우저에서 GitHub 에 로그인됨 |
 | 4 | 매장 어사이드 연결: 책상 화면 (자리 "매장") + 5분 되풀이 일 | KM → 매장 어사이드 | 대기 (설치 뒤) | [#3](https://github.com/MFGKOREA/order.html/issues/3) 이 닫힘 |
 | 5 | 집 어사이드 연결: 책상 화면 (자리 "집") + 되풀이 일 | KM → 집 어사이드 | 대기 | [#4](https://github.com/MFGKOREA/order.html/issues/4) 가 닫힘 |
@@ -54,7 +54,7 @@ GitHub → `MFGKOREA/order.html` → **Pull requests** → **#7** → **Merge pu
 **2단계 — GitHub Pages 켜기 (1분)**
 GitHub → `MFGKOREA/order.html` → **Settings** → **Pages** → Source **Deploy from a branch** → Branch **main** · **/ (root)** → **Save**. 1~2분 뒤 아래 주소가 열리면 됩니다.
 - 책상 화면: `https://mfgkorea.github.io/order.html/aside/desk.html`
-- 일 맡기기(폰): `https://mfgkorea.github.io/order.html/aside/link.html`
+- 일 맡기기(폰): `https://mfgkorea.github.io/order.html/aside/mail.html`
 
 **3단계 — 어사이드가 쓸 GitHub 로그인** (둘 중 하나)
 | 방법 | 좋은 점 | 아쉬운 점 |

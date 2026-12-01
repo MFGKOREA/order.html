@@ -96,31 +96,9 @@
     IDLE: "할 일 없음", READ: "읽기 시작", ARM: "발주 대기 켜기", WAIT: "기다리기", CLOSE: "탭 닫기", STOP: "멈춤 — KM 에게 알리기", TASK: "우편함 일",
   };
 
-  // ---------- 우편함 (GitHub 이슈) ----------
-  //  허브의 일은 GitHub 이슈로 주고받음: 라벨 hub + 받는 쪽 라벨 to:store | to:home | to:grok | to:claude (또는 글의 '받는 쪽' 칸)
-  //  공개 저장소라 누구나 이슈를 열 수 있음 → KM·같이 쓰는 사람(OWNER·MEMBER·COLLABORATOR)이 연 것만 일로 봄
+  // 우편함(GitHub 이슈) 규칙은 mail-core.js (AsideMail) 에 있음 — 책상은 거기서 고른 일(mail)만 받음
+  const M = () => G.AsideMail || {};
   const ROLES = { store: "매장 어사이드", home: "집 어사이드", grok: "폰 그록 봇", claude: "클로드" };
-  const TRUST = /^(OWNER|MEMBER|COLLABORATOR)$/;
-  // 이슈 양식이 만든 글에서 칸 하나 읽기: "### 칸 이름\n\n값"
-  const field = (body, name) => { const m = new RegExp("###\\s*" + name + "[^\\n]*\\n+([\\s\\S]*?)(?=\\n###\\s|$)").exec(String(body || "")); const v = m ? m[1].trim() : ""; return v === "_No response_" ? "" : v; };
-  function parseIssue(it) {
-    if (!isObj(it) || it.pull_request) return null;
-    const labels = (it.labels || []).map((l) => String(typeof l === "string" ? l : l.name || ""));
-    let to = (labels.find((l) => /^to:(store|home|grok|claude)$/.test(l)) || "").slice(3);
-    if (!to) { const who = field(it.body, "받는 쪽"); to = Object.keys(ROLES).find((k) => ROLES[k] === who) || ""; }
-    return {
-      n: it.number, title: String(it.title || "").slice(0, 120), url: it.html_url || "", to,
-      hub: labels.includes("hub") || !!field(it.body, "받는 쪽"), doing: labels.includes("doing"), blocked: labels.includes("blocked"),
-      risk: /있음/.test(field(it.body, "되돌릴 수 없는 일")), trusted: TRUST.test(String(it.author_association || "")),
-      at: Date.parse(it.created_at || "") || 0, comments: +it.comments || 0,
-    };
-  }
-  // 이 책상(role)이 할 일: 믿을 수 있는 사람이 연 · 열린 · 막히지 않은 것. 하던 것(doing) 먼저, 그다음 오래된 것부터
-  function mailFor(issues, role) {
-    if (!ROLES[role]) return [];
-    return (Array.isArray(issues) ? issues : []).map(parseIssue).filter((x) => x && x.hub && x.trusted && !x.blocked && x.to === role && (!x.state || x.state === "open"))
-      .sort((a, b) => (b.doing - a.doing) || (a.at - b.at) || (a.n - b.n));
-  }
 
   function decide(input, lib) {
     lib = lib || G;
@@ -140,7 +118,7 @@
     // 할 일이 없을 때: 우편함에 일이 있으면 그것을, 없으면 쉼
     const idle = (why) => {
       const m = mail[0];
-      if (m) return out("TASK", (m.doing ? "하던 일 · " : "") + `#${m.n} ${m.title}` + (mail.length > 1 ? ` (남은 일 ${mail.length - 1}개)` : ""), { n: m.n, url: m.url, risk: m.risk ? 1 : 0, job: "task" });
+      if (m) return out("TASK", (m.doing ? "하던 일 · " : "") + `#${m.n} ${m.title}` + (mail.length > 1 ? ` (남은 일 ${mail.length - 1}개)` : ""), { n: m.n, url: m.url, risk: m.risk ? 1 : 0, urgent: m.urgent ? 1 : 0, approved: m.approved ? 1 : 0, job: "task" });
       return out("IDLE", why);
     };
 
@@ -386,10 +364,11 @@
     if (c === "CLOSE") return ["읽기에 쓴 MIS 탭과 GW 탭을 닫는다 (발주 대기 탭은 닫지 않는다)"];
     if (c === "STOP") return ["아무것도 하지 않는다", "KM 에게 '멈춤' 글을 그대로 알린다"];
     if (c === "TASK") return [
-      "아래 [우편함 글 열기]로 GitHub 글을 연다 (GitHub 에 로그인된 채로)",
-      "글의 '할 일'을 '끝 기준'이 보일 때까지 한다. 글에 없는 일은 하지 않는다",
-      instr.risk ? "⚠️ 이 일에는 되돌릴 수 없는 단계가 있다: 글에 KM 의 '승인' 댓글이 있을 때만 그 단계를 한다. 없으면 그 앞에서 멈추고 댓글로 묻는다" : "저장·전송·결제·삭제·배포 단추는 누르지 않는다 (글에 KM 승인 댓글이 있을 때만)",
-      "끝나면 글 아래 댓글: 첫 줄 '결과:' 와 3줄 요약 → [Close with comment]. 못 하면 '막힘: 이유' 댓글 + 라벨 blocked (닫지 않음)",
+      "[우편함 글 열기]로 GitHub 글을 연다 (어사이드 GitHub 계정으로 로그인된 채로)",
+      "먼저 [진행 댓글 복사] → 글 아래 댓글 칸에 붙여 넣고 [Comment] (하는 중이라고 알림)",
+      "위 '할 일'을 '끝 기준'이 보일 때까지 한다. 글에 없는 일은 하지 않는다",
+      instr.risk && !instr.approved ? "🔒 KM 승인 전: 저장·전송·결제·삭제·배포 단계 앞에서 멈추고 [막힘 댓글 복사]로 '승인 기다림'을 남긴다" : instr.risk ? "🔓 KM 승인 있음: 되돌릴 수 없는 단계도 글에 적힌 만큼만 한다" : "저장·전송·결제·삭제·배포 단추는 누르지 않는다",
+      "끝나면 [결과 댓글 복사] → 빈칸을 채워 붙여 넣고 [Close with comment]. 못 하면 [막힘 댓글 복사] → 채워 넣고 [Comment] (닫지 않음)",
       "매장 매출·수량·사람 이름·비밀번호·MIS 화면 사진은 댓글에 쓰지 않는다 (공개 저장소)",
     ];
     return ["할 일 없음"];
@@ -411,24 +390,7 @@
     return { st, posts };
   }
 
-  // 우편함 글: 이슈 양식(.github/ISSUE_TEMPLATE/hub.yml)과 같은 모양의 본문 · 미리 채운 '새 글' 링크 (그록 봇·KM 이 폰에서 누르면 GitHub 가 열리고 [Submit])
-  const REPO_URL = "https://github.com/MFGKOREA/order.html";
-  const TAG = { store: "[매장]", home: "[집]", grok: "[그록]", claude: "[클로드]" };
-  function issueBody(o) {
-    o = o || {};
-    const part = (name, v) => `### ${name}\n\n${String(v == null || v === "" ? "_No response_" : v).trim()}`;
-    return [part("받는 쪽", ROLES[o.to] || ""), part("할 일 (동사로)", o.task), part("끝 기준", o.done), part("보고 모양", o.report), part("되돌릴 수 없는 일", o.risk ? "있음 — KM 승인 댓글 뒤에만" : "없음")].join("\n\n");
-  }
-  function issueTitle(o) { const t = String((o && o.title) || (o && o.task) || "").trim().split("\n")[0].slice(0, 90); return (TAG[o && o.to] && !t.startsWith(TAG[o.to]) ? TAG[o.to] + " " : "") + t; }
-  function issueLink(o) {
-    o = o || {};
-    if (!ROLES[o.to]) throw new Error("받는 쪽이 이상해요: store | home | grok | claude");
-    const q = [["template", "hub.yml"], ["labels", "hub,to:" + o.to], ["title", issueTitle(o)], ["to", ROLES[o.to]], ["task", o.task || ""], ["done", o.done || ""], ["report", o.report || ""], ["risk", o.risk ? "있음 — KM 승인 댓글 뒤에만" : "없음"]]
-      .filter(([, v]) => v !== "").map(([k, v]) => k + "=" + encodeURIComponent(String(v)));
-    const url = REPO_URL + "/issues/new?" + q.join("&");
-    if (url.length > 7500) throw new Error("글이 너무 길어요 (링크 7,500자 넘음) — 줄이거나 나눠 주세요");
-    return url;
-  }
-
-  G.AsideDesk = { decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, parseIssue, mailFor, issueBody, issueTitle, issueLink, ROLES, REPO_URL, DEF, VER, ymd, hmOf };
+  G.AsideDesk = { decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, ROLES, DEF, VER, ymd, hmOf,
+    // 예전 이름 그대로 쓰는 곳을 위해 (mail-core.js 를 먼저 불러야 함)
+    parseIssue: (...a) => M().parseIssue(...a), mailFor: (...a) => M().mailFor(...a), issueBody: (...a) => M().issueBody(...a), issueTitle: (...a) => M().issueTitle(...a), issueLink: (...a) => M().issueLink(...a), get REPO_URL() { return M().REPO_URL; } };
 })(typeof self !== "undefined" ? self : globalThis);
