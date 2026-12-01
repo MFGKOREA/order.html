@@ -3,7 +3,7 @@
 order.html 저장소에서 **클로드 코드가 일을 맡기고, 집 PC의 어사이드·그록 봇이 하고, 피클이 알리는** 곳입니다.
 label-list 저장소의 `docs/aside/` 와 같은 방식입니다. 규칙은 여기에 다시 쓰지 않고 label-list 원본을 가리킵니다.
 
-연결 진행 상황: [`connect.md`](connect.md)
+연결 진행 상황: [`connect.md`](connect.md) · **전체 계획: [`../program/README.md`](../program/README.md)** (단계·결정·위험·지표)
 
 **GW Agent → 매장 PC 어사이드 이전** (11.28 KM 결정)
 | 문서 | 무엇 |
