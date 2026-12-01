@@ -44,6 +44,7 @@
 | 6 | 폰 그록 봇 연결: [그록 봇 안내](grok-guide.md) 를 그록에게 줌 | KM → 그록 봇 | 대기 | [#5](https://github.com/MFGKOREA/order.html/issues/5) — 그록이 만든 링크로 "[클로드] 그록 연결됨" 글이 올라옴 |
 | 7 | 클로드 확인: 위 글들을 읽고 닫음 · 이 표를 고침 | 클로드 코드 | 대기 | 2~6 이 완료 |
 | 8 | 첫 실제 일: 매장 PC 확인(기능 시험 8 + GW·MIS 3) | 매장 어사이드 | 대기 | [#6](https://github.com/MFGKOREA/order.html/issues/6) 이 닫힘 |
+| 8-1 | 피클 허브 다리: 매장 책상이 드라이브 `대화.txt` 의 레미 줄을 15분마다 보게 함 (`asideCfg.ledger: on`) | KM (D-05·D-06 뒤) | 만듦 · 꺼짐 | 상황판에 '매장 어사이드가 장부를 본 때' |
 | 9 | 클로드 깨우기 (D-04): 관제(GitHub Actions)가 1시간마다 보고 늦으면 KM 에게 알림 — 클로드 사용량 0 | 클로드 → KM | 만듦 (PR #7) · 결정 대기 | 상황판 [#17](https://github.com/MFGKOREA/order.html/issues/17) 이 1시간마다 고쳐짐 |
 
 ## 3. KM 이 할 일

@@ -14,9 +14,10 @@ GW Agent(크롬 확장)의 운전 자리를 매장 PC 어사이드가 맡기 위
 | `mail-core.js` | 우편함 화면 · 책상 · 관제 · 클로드 도구 | 우편함 규칙 (상태 · 댓글 틀 · 추천 · 점검 · 링크) |
 | `tools/hub.mjs` | 클로드 코드 | 우편함(GitHub 이슈) 목록·새 글·댓글·닫기·라벨 |
 | `tools/check.mjs` | 클로드 코드 | 시트 사본·상태·기준선·비교·섀도 결과 (건수만 찍음) |
-| `test/*.test.mjs` | — | 단위 시험 |
+| `test/*.test.mjs` | — | 단위 시험 · `contract.test.mjs` = 부품끼리 같은 이름·칸·라벨·주소를 쓰나 (연결 계약) |
+| `test/sim/e2e-loop.mjs` · `ghmock.mjs` | — | 한 바퀴: 폰 → GitHub(가짜) → 책상 → 어사이드 → 관제·클로드 도구 (진짜 실행) |
 | `test/sim/*.mjs` | — | 가짜 MIS·가짜 시트로 끝까지 돌려 보기 |
-| `test/bt/*.mjs` | — | 되돌려 보기: 진짜 자료 · 가상 30일 · AI 가 직접 읽을 때 |
+| `test/bt/*.mjs` | — | 되돌려 보기: 진짜 자료 · 가상 30일(매장 일) · 우편함 30일(`loop.mjs`) · AI 가 직접 읽을 때 |
 
 ## 지킬 것
 
@@ -34,5 +35,7 @@ node aside/test/sim/e2e-desk.mjs
 node aside/test/sim/e2e-selftest.mjs
 node aside/test/sim/e2e-mail.mjs
 node aside/test/sim/e2e-mailpage.mjs
+node aside/test/sim/e2e-loop.mjs
+node aside/test/bt/loop.mjs --days 30 --seeds
 node aside/test/bt/schedule.mjs --days 30 --seed 1
 ```
