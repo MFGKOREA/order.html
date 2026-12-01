@@ -20,7 +20,7 @@ export function ghMock() {
     if ((m = /^\/issues\/(\d+)\/comments$/.exec(p))) {
       const n = +m[1], it = S.issues.find((x) => x.number === n); if (!it) return [404, { message: "Not Found" }];
       if (method === "GET") return [200, S.comments.filter((c) => c.n === n)];
-      const c = { n, id: S.comments.length + 1, body: body.body, author_association: as.assoc, user: { login: as.login }, created_at: now(), issue_url: "https://api.github.com/repos/MFGKOREA/order.html/issues/" + n };
+      const c = { n, id: S.comments.length + 1, body: body.body, author_association: as.assoc, user: { login: as.login }, created_at: body.created_at || now(), issue_url: "https://api.github.com/repos/MFGKOREA/order.html/issues/" + n };
       S.comments.push(c); it.updated_at = now(); return [201, c];
     }
     if ((m = /^\/issues\/(\d+)$/.exec(p))) {

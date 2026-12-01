@@ -8,6 +8,8 @@ on:
   workflow_dispatch:
   issues:
     types: [opened, closed, reopened, labeled, unlabeled]
+  issue_comment:
+    types: [created]
 permissions:
   contents: read
   issues: write

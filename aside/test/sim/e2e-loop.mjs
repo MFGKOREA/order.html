@@ -90,6 +90,9 @@ ok(await until(async () => ((E.data().asideDesk || {}).ledgerAt || 0) > 0, 20e3)
 
 // ---- 5) 관제 (진짜 watch.mjs 를 가짜 GitHub·가짜 시트로 실행) ----
 const old = submit(M.issueLink({ to: "home", task: "오래된 집 일" }), KM, new Date(Date.now() - 30 * 3600e3).toISOString());
+// 열흘 전에 답한 뒤 KM 이 아직 안 닫은 글: 관제가 최근 8일 댓글만 보면 '답 없음'으로 잘못 알릴 수 있음 → 그 글 댓글을 다 받아 봐야 함
+const stale = submit(M.issueLink({ to: "home", task: "열흘 전에 답한 일" }), KM, new Date(Date.now() - 12 * 864e5).toISOString());
+G.api("POST", `/issues/${stale.number}/comments`, { body: "[집 어사이드] 결과: 열흘 전에 끝냄", created_at: new Date(Date.now() - 10 * 864e5).toISOString() }, ASIDE);
 const env = { ...process.env, GITHUB_ACTIONS: "true", GITHUB_TOKEN: "test", HUB_API_BASE: base, ASIDE_API: base + "/sheet", GITHUB_REPOSITORY: "MFGKOREA/order.html" };
 // 관제는 따로 도는 프로그램 → 이 시험의 가짜 서버가 답할 수 있게 기다리지 않고(비동기) 실행
 const run = () => new Promise((ok) => { const c = spawn(process.execPath, [path.join(REPO, "aside/tools/watch.mjs"), "--write"], { env }); let out = "", err = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (err += d)); const t = setTimeout(() => c.kill(), 60e3); c.on("close", (code) => { clearTimeout(t); ok({ status: code, stdout: out, stderr: err }); }); });
@@ -98,7 +101,8 @@ const board = G.S.issues.find((x) => x.labels.includes("status-board"));
 ok(w.status === 0 && board, "관제: 상황판 글을 만듦 · " + String(w.stdout).trim().split("\n")[0]);
 ok(/### 열린 일/.test(board.body) && new RegExp(`#${old.number} `).test(board.body) && new RegExp(`#${i4.number} `).test(board.body) && /### 최근 끝난 일/.test(board.body) && /#2 /.test(board.body), "상황판: 열린 일(#4·오래된 일)과 최근 끝난 일(#1·#2)");
 const nudged = G.S.comments.filter((c) => /watch:late/.test(c.body));
-ok(nudged.length === 1 && nudged[0].n === old.number, `늦은 일 알림: 30시간 된 집 일 #${old.number} 에만 한 번`);
+ok(nudged.length === 1 && nudged[0].n === old.number, `늦은 일 알림: 30시간 된 집 일 #${old.number} 에만 한 번 (열흘 전에 답한 #${stale.number} 은 안 알림)`);
+ok(new RegExp(`💬 답 옴 · 집 어사이드 · \\[#${stale.number} `).test(board.body), "상황판: 열흘 전에 답한 글도 '💬 답 옴' 으로 (오래된 댓글까지 봄)");
 w = await run(); ok(G.S.comments.filter((c) => /watch:late/.test(c.body)).length === 1, "관제를 또 돌려도 같은 차례에는 다시 안 알림");
 ok(G.S.issues.filter((x) => x.labels.includes("status-board")).length === 1, "상황판 글은 하나 (고쳐 씀)");
 ok(/피클 허브 \(드라이브 장부\) \| 매장 어사이드가 장부를 본 때 (방금|\d+분 전)/.test(G.S.issues.find((x) => x.labels.includes("status-board")).body), "상황판: 피클 허브 다리 — 매장 어사이드가 장부를 본 때");
