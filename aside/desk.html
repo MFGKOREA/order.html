@@ -131,15 +131,21 @@
   // 우편함: GitHub 이슈를 30초마다 봄. 바뀐 게 없으면 GitHub 가 304(안 바뀜)로 답해 횟수 제한에 안 걸림(ETag)
   const REPO_API = "https://api.github.com/repos/MFGKOREA/order.html", MAIL_EVERY = Math.max(3e3, +(Q.get("mailEvery") || 30e3));
   let mailRaw = [], mail = [], mailAt = 0, mailEtag = "", mailNext = 0, mailErr = "";
-  const MAIL = self.AsideMail; let taskShown = "", cmEtag = "", cmNext = 0, cmAll = [], cmOne = {}, cmOneEtag = {};
+  const MAIL = self.AsideMail; let taskShown = "", cmEtag = "", cmNext = 0, cmAll = [], cmOne = {}, cmOneEtag = {}, mailChanged = true;
+  // GitHub 횟수: 로그인 없이 묻는 매장 PC 는 시간당 60번. 남은 횟수를 보고 간격을 스스로 늘려 막히지 않게 (304 도 센다고 보고 계산)
+  const rate = { remaining: null, reset: 0 };
+  const noteRate = (res) => { const r = +res.headers.get("X-RateLimit-Remaining"), t = +res.headers.get("X-RateLimit-Reset"); if (res.headers.get("X-RateLimit-Remaining") != null && isFinite(r)) { rate.remaining = r; rate.reset = t * 1000; } };
+  const pace = (now, calls) => { if (rate.remaining == null || !rate.reset || rate.reset <= now) return MAIL_EVERY; return Math.max(MAIL_EVERY, ((rate.reset - now) / Math.max(1, rate.remaining - 6)) * calls); };
   // 댓글로 차례를 봄 (우편함 규칙 mailState): 최근 30일 댓글을 한 번에 받고(바뀐 게 없으면 304),
   //  오래 열린 글이라 댓글이 모자라면 그 글만 따로 다 받음 → '답 옴'·'막힘'인 글은 KM 이 다시 말할 때까지 안 띄우고, KM '승인'도 앎
   async function syncComments(now) {
-    if (now < cmNext) return;
-    cmNext = now + MAIL_EVERY;
+    // 댓글이 달리면 글 목록(댓글 수·고친 때)도 바뀜 → 목록이 바뀌었을 때만, 아니면 5분에 한 번
+    if (!mailChanged && now < cmNext) return;
+    mailChanged = false; cmNext = now + Math.max(5 * MIN, MAIL_EVERY * 10);
     try {
       const since = new Date(Date.now() - 30 * 864e5).toISOString();
       const res = await fetch(REPO_API + "/issues/comments?since=" + since + "&per_page=100&sort=updated&direction=desc", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmEtag ? { "If-None-Match": cmEtag } : {}), cache: "no-store" });
+      noteRate(res);
       if (res.ok) { cmAll = await res.json(); cmEtag = res.headers.get("ETag") || ""; }
     } catch (e) {}
     let extra = 0;
@@ -147,7 +153,7 @@
       const seen = cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + it.number)).length;
       if ((it.comments || 0) <= seen || extra >= 3) continue;
       extra++;
-      try { const r = await fetch(REPO_API + "/issues/" + it.number + "/comments?per_page=100", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmOneEtag[it.number] ? { "If-None-Match": cmOneEtag[it.number] } : {}), cache: "no-store" }); if (r.ok) { cmOne[it.number] = await r.json(); cmOneEtag[it.number] = r.headers.get("ETag") || ""; } } catch (e) {}
+      try { const r = await fetch(REPO_API + "/issues/" + it.number + "/comments?per_page=100", { headers: Object.assign({ Accept: "application/vnd.github+json" }, cmOneEtag[it.number] ? { "If-None-Match": cmOneEtag[it.number] } : {}), cache: "no-store" }); noteRate(r); if (r.ok) { cmOne[it.number] = await r.json(); cmOneEtag[it.number] = r.headers.get("ETag") || ""; } } catch (e) {}
     }
   }
   const commentsOf = (n) => cmOne[n] && cmOne[n].length >= cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + n)).length ? cmOne[n] : cmAll.filter((c) => String(c.issue_url || "").endsWith("/issues/" + n));
@@ -156,12 +162,14 @@
     mailNext = now + MAIL_EVERY;
     try {
       const res = await fetch(REPO_API + "/issues?state=open&labels=hub&per_page=50&sort=created&direction=asc", { headers: Object.assign({ Accept: "application/vnd.github+json" }, mailEtag ? { "If-None-Match": mailEtag } : {}), cache: "no-store" });
+      noteRate(res);
       if (res.status === 304) { mailAt = Date.now(); mailErr = ""; }
-      else if (res.ok) { mailRaw = await res.json(); mailEtag = res.headers.get("ETag") || ""; mailAt = Date.now(); mailErr = ""; }
+      else if (res.ok) { mailRaw = await res.json(); mailEtag = res.headers.get("ETag") || ""; mailAt = Date.now(); mailErr = ""; mailChanged = true; }
       else { const lim = res.status === 403 || res.status === 429; mailErr = lim ? `GitHub 횟수 제한 — ${Math.round(MAIL_EVERY * 10 / MIN)}분 쉼` : "GitHub 응답 " + res.status; mailNext = now + (lim ? 10 : 2) * MAIL_EVERY; }
     } catch (e) { mailErr = "GitHub 에 못 닿음"; mailNext = now + 2 * MAIL_EVERY; }
     await syncComments(now);
     mail = MAIL.mailFor(mailRaw, ROLE, commentsOf);
+    mailNext = Math.max(mailNext, now + pace(now, 1.3)); // 남은 횟수에 맞춰 다음 확인을 늦춤 (평소엔 30초)
   }
   if (Q.get("fresh")) { ls.set("asideDeskSt", "{}"); ls.set("asideDeskLog", "[]"); } // ?fresh=1 : 기억해 둔 것을 지우고 처음부터
   let st = {}; try { st = JSON.parse(ls.get("asideDeskSt") || "{}") || {}; } catch (e) { st = {}; }
@@ -231,7 +239,7 @@
     $("cNet").textContent = netOk === null ? "시트 –" : netOk ? "시트 연결됨" : "시트 연결 안 됨";
     const want = D.mergeCfg((full || {}).asideCfg);
     $("cRole").textContent = "자리 " + (ROLE ? D.ROLES[ROLE] : "안 정함");
-    $("cMail").textContent = !ROLE ? "우편함 안 봄" : mailErr ? "우편함 " + mailErr : `우편함 ${mail.length}개 · ${hm(mailAt)}`;
+    $("cMail").textContent = !ROLE ? "우편함 안 봄" : mailErr ? "우편함 " + mailErr : `우편함 ${mail.length}개 · ${hm(mailAt)}` + (rate.remaining != null && rate.remaining < 20 ? ` · 남은 횟수 ${rate.remaining}` : "");
     $("mailNote").textContent = !ROLE ? "이 PC 자리를 정하면 봄" : mailErr || `${D.ROLES[ROLE]} 몫 ${mail.length}개 · 전체 ${mailRaw.filter((x) => !x.pull_request).length}개`;
     $("mailList").replaceChildren(...mailRaw.map(MAIL.parseIssue).filter((x) => x && x.hub).sort((a, b) => (b.trusted - a.trusted) || ((b.to === ROLE) - (a.to === ROLE)) || (b.urgent - a.urgent) || (a.at - b.at)).slice(0, 12).map((x) => {
       const li = document.createElement("li"), a = document.createElement("a");
@@ -310,7 +318,7 @@
   $("bmShadow").href = bm("shadow", "read"); $("bmLive").href = bm("live", "read"); $("bmOrder").href = bm("live", "order");
   $("setBox").addEventListener("toggle", () => { const c = D.mergeCfg((full || {}).asideCfg); $("fCap").value = CAP; $("fRole").value = ROLE; $("fReads").value = c.reads; $("fOrders").value = c.orders; $("fKinds").value = c.shadow.kinds.join(","); $("fTimes").value = c.shadow.times.join(","); $("fApi").value = ls.get("asideApi") || ""; $("fKey").value = KEY; });
   $("log").textContent = logs.slice().reverse().join("\n");
-  self.__desk = { tick, state: () => ({ st, light, fullAt, cur, stats, mail, mailErr }) };
+  self.__desk = { tick, state: () => ({ st, light, fullAt, cur, stats, mail, mailErr, rate, mailNext }) };
 })();
 </script>
 </body>

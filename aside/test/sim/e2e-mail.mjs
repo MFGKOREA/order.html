@@ -40,6 +40,11 @@ ok(/매장 어사이드/.test(v.role) && /우편함 1개/.test(v.mail), "자리�
 const h0 = E.gh.hits, n0 = E.gh.n304; await sleep(7000);
 ok(E.gh.hits > h0 && E.gh.n304 > n0, `바뀐 게 없으면 304 로 받음 (확인 ${E.gh.hits - h0}번 중 304 ${E.gh.n304 - n0}번)`);
 ok(E.hits.sheetPost === postsB, "우편함 일은 시트에 아무것도 안 씀 (이 PC 한도 '보기만')");
+// 로그인 없이 묻는 매장 PC (시간당 60번): 남은 횟수가 적으면 스스로 간격을 늘림 (304 도 센다고 봄)
+E.gh.remaining = 12; await sleep(4000); const hR = E.gh.hits; await sleep(9000);
+const st9 = await p.evaluate(() => window.__desk.state());
+ok(E.gh.hits - hR <= 1 && st9.rate.remaining != null && st9.mailNext - Date.now() > 60e3, `남은 횟수 ${st9.rate.remaining} → 다음 확인을 ${Math.round((st9.mailNext - Date.now()) / 60e3)}분 뒤로 늦춤 (9초 동안 ${E.gh.hits - hR}번만 물음)`);
+E.gh.remaining = null; await p.reload(); await until(async () => (await view(p)).code === "TASK");
 // 하던 일 표시(doing) → 그 일이 먼저
 E.gh.issues = [...E.gh.issues, iss(16, "[매장] 새 일", { labels: ["hub", "to:store", "doing"] })];
 ok(await until(async () => /#16/.test((await view(p)).why)), "하던 일(doing)이 먼저 · " + (await view(p)).why);

@@ -59,17 +59,21 @@ export async function start(o = {}) {
   await ctx.addInitScript((t) => { window.__salesTest = t; }, o.salesTest || { q: 8000, emptyWait: 1200, retry: [300, 600], progEvery: 1500 });
   // 가짜 GitHub 이슈 목록 (ETag 를 주고, 같으면 304) — gh.issues 를 바꾸면 다음 확인 때 보임. gh.down = 500 · gh.limit = 403
   //  /issues/comments → gh.comments · /issues → state·labels 로 거름 (상태가 없는 글은 열린 것으로)
-  const gh = { issues: [], comments: [], hits: 0, n304: 0, down: false, limit: false };
+  const gh = { issues: [], comments: [], hits: 0, n304: 0, down: false, limit: false, remaining: null };
   await ctx.route("https://api.github.com/**", (r) => {
     gh.hits++;
     if (gh.down) return r.fulfill({ status: 500, body: "{}" });
     if (gh.limit) return r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ message: "API rate limit exceeded" }) });
     const u = new URL(r.request().url()), st = u.searchParams.get("state") || "open", lb = u.searchParams.get("labels");
     const one = /\/issues\/(\d+)\/comments$/.exec(u.pathname);
-    const list = one ? gh.comments.filter((c) => String(c.issue_url || "").endsWith("/issues/" + one[1])) : /\/issues\/comments$/.test(u.pathname) ? gh.comments : gh.issues.filter((x) => (st === "all" || (x.state || "open") === st) && (!lb || (x.labels || []).some((l) => (l.name || l) === lb)));
+    // 진짜 GitHub 처럼: 댓글이 달리면 그 글의 댓글 수가 바뀌어 글 목록도 바뀜
+    const withCount = (x) => Object.assign({}, x, { comments: Math.max(+x.comments || 0, gh.comments.filter((c) => String(c.issue_url || "").endsWith("/issues/" + x.number)).length) });
+    const list = one ? gh.comments.filter((c) => String(c.issue_url || "").endsWith("/issues/" + one[1])) : /\/issues\/comments$/.test(u.pathname) ? gh.comments : gh.issues.map(withCount).filter((x) => (st === "all" || (x.state || "open") === st) && (!lb || (x.labels || []).some((l) => (l.name || l) === lb)));
     const body = JSON.stringify(list), etag = '"' + body.length + "-" + [...body].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) + '"';
-    if (r.request().headers()["if-none-match"] === etag) { gh.n304++; return r.fulfill({ status: 304, headers: { ETag: etag, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag" } }); }
-    r.fulfill({ status: 200, contentType: "application/json", body, headers: { ETag: etag, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag" } });
+    const rl = gh.remaining == null ? {} : { "X-RateLimit-Remaining": String(gh.remaining = Math.max(0, gh.remaining - 1)), "X-RateLimit-Reset": String(Math.floor(Date.now() / 1000) + 3600) };
+    const hd = { ETag: etag, "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "ETag, X-RateLimit-Remaining, X-RateLimit-Reset", ...rl };
+    if (r.request().headers()["if-none-match"] === etag) { gh.n304++; return r.fulfill({ status: 304, headers: hd }); }
+    r.fulfill({ status: 200, contentType: "application/json", body, headers: hd });
   });
   const data = () => gas.get({ api: "1" }).data;
   const set = (key, value) => gas.post({ action: "set", key, value });
