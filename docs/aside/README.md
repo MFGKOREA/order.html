@@ -35,16 +35,19 @@ docs/aside/reports/ ── 피클이 감지 ──▶ KM 폰 알림
 | `reports/assets/` | 봇 | **공개 웹페이지** 스크린샷만 (앱·MIS·GW 화면은 올리지 않음) |
 | `board.md` | 모두 | 짧은 말. 맨 아래에 한 줄씩 덧붙이기만 |
 
-## 👥 누가 무엇을
+## 👥 누가 무엇을 (12.01 · 네 쪽)
 
-| 이름 | 어디서 | 하는 일 | 패킷 `assigned_to` |
-|---|---|---|---|
-| **클로드 코드** | 클라우드 (claude.ai/code) | 코드, 지시서·패킷 작성, 보고서 읽고 반영 | `claude-code` |
-| **어사이드** | 집 PC 브라우저 | 브라우저 작업, 웹 조사, 스크린샷 | `aside` |
-| **그록 봇 (레미)** | 집 PC 브라우저 | 브라우저 작업, 웹 조사, Apps Script 새 버전 반영(지시서가 정확히 정할 때만) | `remi` |
-| **피클** | 폰 | 새 보고 감지 → KM 폰 알림 | `pickle` |
+| 이름 | 어디서 | 하는 일 | 받는 라벨 | 패킷 `assigned_to` |
+|---|---|---|---|---|
+| **매장 어사이드** | 매장 PC (늘 켜짐) | GW·MIS 화면 일(코드 실행), 매장 PC 일 | `to:store` | `aside` (+ `where: "store"`) |
+| **집 어사이드** | 집 PC (켤 때) | 웹 조사, 구글 Apps Script, GitHub, 문서 | `to:home` | `aside` (+ `where: "home"`) |
+| **폰 그록 봇** | 폰 | 우편함 상황 알리기, 일 맡기는 링크 만들기, 짧은 웹 조사 | `to:grok` | `remi` |
+| **클로드** | 클라우드 (claude.ai/code) | 코드·앱 고치기, 지시서·검증, 우편함 정리 | `to:claude` | `claude-code` |
 
-봇은 **`받는 사람:` 이 자기 이름이고 `상태: 대기` 인 지시서만** 합니다. 오래된 것부터 하나씩.
+**실시간으로 주고받는 길은 우편함(GitHub 이슈)입니다** → [`connect.md`](connect.md). 긴 지시서·보고서는 아래 폴더에 파일로 두고, 우편함 글에서 그 파일을 가리킵니다.
+- 우편함 전체: https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Ahub
+- 일 맡기기(폰): `https://mfgkorea.github.io/order.html/aside/link.html` · 그록 봇 안내: [`grok-guide.md`](grok-guide.md)
+- 클로드: `node aside/tools/hub.mjs list | new | say | close`
 
 ## 📏 규칙 원본 (label-list, 여기에 복사하지 않음)
 
