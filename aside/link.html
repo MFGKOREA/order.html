@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>허브 우편함</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#16202a; --sub:#5b6875; --line:#dde2e8; --go:#0b6bcb; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161b; --card:#1b2129; --ink:#e8edf2; --sub:#9aa7b4; --line:#2c3541; --go:#6fb1ff; --warn:#f0b35a; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 system-ui, "Malgun Gothic", sans-serif; }
+  main { max-width:640px; margin:0 auto; padding:16px; }
+  h1 { font-size:19px; margin:4px 0 4px; } p.sub { margin:0 0 12px; color:var(--sub); font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin:0 0 12px; }
+  label { display:block; font-weight:700; margin:10px 0 4px; } label:first-child { margin-top:0; }
+  select, input, textarea { width:100%; font:inherit; padding:9px 10px; border-radius:9px; border:1px solid var(--line); background:transparent; color:var(--ink); }
+  textarea { min-height:84px; resize:vertical; }
+  .seg { display:grid; grid-template-columns:repeat(2, 1fr); gap:8px; }
+  .seg button { font:inherit; padding:10px 6px; border-radius:10px; border:1px solid var(--line); background:var(--card); color:var(--ink); cursor:pointer; }
+  .seg button[aria-pressed="true"] { border:2px solid var(--go); font-weight:800; }
+  .go { display:block; text-align:center; margin-top:14px; padding:12px; border-radius:12px; background:var(--go); color:#fff; font-weight:800; text-decoration:none; }
+  .go[aria-disabled="true"] { opacity:.45; pointer-events:none; }
+  .row { display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .row button { font:inherit; padding:6px 12px; border-radius:9px; border:1px solid var(--line); background:var(--card); color:var(--ink); }
+  #err { color:var(--warn); font-size:14px; }
+  ol { padding-left:20px; margin:6px 0 0; } li { overflow-wrap:anywhere; }
+  .note { font-size:13px; color:var(--sub); }
+</style>
+</head>
+<body>
+<main>
+  <h1>허브 우편함 — 일 맡기기</h1>
+  <p class="sub">고르고 쓰면 GitHub 새 글이 채워져 열립니다. 거기서 <b>[Submit new issue]</b> 를 누르면 보내집니다.</p>
+
+  <section class="card">
+    <label>받는 쪽</label>
+    <div class="seg" id="to">
+      <button type="button" data-to="store">매장 어사이드</button><button type="button" data-to="home">집 어사이드</button>
+      <button type="button" data-to="grok">폰 그록 봇</button><button type="button" data-to="claude">클로드</button>
+    </div>
+    <label for="task">할 일 (동사로)</label>
+    <textarea id="task" placeholder="수원컨벤션센터 누리집에서 12월 행사 일정을 찾아 표로 정리한다"></textarea>
+    <label for="done">끝 기준</label>
+    <input id="done" placeholder="날짜·행사 이름·예상 인원 3칸 표, 출처 링크">
+    <label for="report">보고 모양</label>
+    <input id="report" placeholder="결과 3줄 + 표 (이 글에 댓글)">
+    <label><input type="checkbox" id="risk" style="width:auto"> 되돌릴 수 없는 단계가 있음 (저장·전송·결제·삭제·배포) — KM 승인 댓글 뒤에만</label>
+    <a class="go" id="go" href="#" target="_blank" rel="noopener" aria-disabled="true">GitHub 에서 열기</a>
+    <div class="row"><button type="button" id="copy">링크 복사</button><span id="err"></span></div>
+    <p class="note">공개 저장소입니다. 매장 매출·수량, 사람 이름, 비밀번호는 쓰지 마세요.</p>
+  </section>
+
+  <section class="card">
+    <b>지금 열린 우편함</b> <a href="https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Ahub" target="_blank" rel="noopener">전체 보기</a>
+    <ol id="open"><li class="note">불러오는 중</li></ol>
+  </section>
+</main>
+<script src="desk-core.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), D = self.AsideDesk, Q = new URLSearchParams(location.search);
+  let to = D.ROLES[Q.get("to")] ? Q.get("to") : "";
+  ["task", "done", "report"].forEach((k) => { if (Q.get(k)) $(k).value = Q.get(k); });
+  const make = () => {
+    document.querySelectorAll("#to button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.to === to)));
+    $("err").textContent = ""; $("go").setAttribute("aria-disabled", "true"); $("go").href = "#";
+    if (!to || !$("task").value.trim()) { $("err").textContent = !to ? "받는 쪽을 고르세요" : "할 일을 쓰세요"; return ""; }
+    try { const u = D.issueLink({ to, task: $("task").value.trim(), done: $("done").value.trim(), report: $("report").value.trim(), risk: $("risk").checked }); $("go").href = u; $("go").setAttribute("aria-disabled", "false"); return u; }
+    catch (e) { $("err").textContent = e.message; return ""; }
+  };
+  document.querySelectorAll("#to button").forEach((b) => { b.onclick = () => { to = b.dataset.to; make(); }; });
+  ["task", "done", "report", "risk"].forEach((k) => $(k).addEventListener("input", make));
+  $("copy").onclick = async () => { const u = make(); if (!u) return; try { await navigator.clipboard.writeText(u); $("err").textContent = "복사함"; } catch (e) { $("err").textContent = "복사가 안 돼요 — [GitHub 에서 열기]를 길게 눌러 복사"; } };
+  make();
+  // 지금 열린 우편함 (한 번만 읽음)
+  fetch("https://api.github.com/repos/MFGKOREA/order.html/issues?state=open&labels=hub&per_page=30", { headers: { Accept: "application/vnd.github+json" } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((xs) => {
+      const items = xs.map(D.parseIssue).filter((x) => x && x.hub && x.trusted);
+      $("open").replaceChildren(...(items.length ? items.map((x) => { const li = document.createElement("li"), a = document.createElement("a"); a.href = x.url; a.target = "_blank"; a.rel = "noopener"; a.textContent = `#${x.n} ${x.title}`; li.append(a, document.createTextNode(` · ${D.ROLES[x.to] || "받는 쪽 없음"}${x.doing ? " · 하는 중" : ""}${x.blocked ? " · 막힘" : ""}`)); return li; }) : [Object.assign(document.createElement("li"), { textContent: "열린 일 없음", className: "note" })]));
+    })
+    .catch(() => { $("open").replaceChildren(Object.assign(document.createElement("li"), { textContent: "GitHub 에 못 닿음 — [전체 보기]로 보세요", className: "note" })); });
+})();
+</script>
+</body>
+</html>

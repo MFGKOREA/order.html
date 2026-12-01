@@ -216,3 +216,64 @@ test("시작 코드 한 줄과 순서 글", () => {
   assert.match(D.snippet("https://x/aside/", "live", "order"), /mode=live&job=order/);
   assert.equal(D.steps({ code: "READ" }).length, 3); assert.equal(D.steps({ code: "IDLE" })[0], "할 일 없음");
 });
+
+// ---------- 우편함 (GitHub 이슈) ----------
+const issue = (n, o = {}) => ({ number: n, title: o.title || "일 " + n, html_url: "https://github.com/x/y/issues/" + n, author_association: o.who || "OWNER", created_at: o.at || "2026-12-01T00:0" + (n % 10) + ":00Z", comments: 0,
+  labels: (o.labels || ["hub", "to:store"]).map((name) => ({ name })), body: o.body || "", ...(o.pr ? { pull_request: {} } : {}) });
+
+test("우편함: 믿을 사람이 연 · 내 몫 · 막히지 않은 것만, 하던 것 먼저 그다음 오래된 것", () => {
+  const list = [issue(1, { who: "NONE" }), issue(2, { labels: ["hub", "to:home"] }), issue(3, { labels: ["hub", "to:store", "blocked"] }), issue(4, { pr: 1 }),
+    issue(5, { at: "2026-12-01T05:00:00Z" }), issue(6, { at: "2026-12-01T01:00:00Z", who: "COLLABORATOR" }), issue(7, { labels: ["hub", "to:store", "doing"], at: "2026-12-01T09:00:00Z" }), issue(8, { labels: ["to:store"] })];
+  assert.deepEqual(D.mailFor(list, "store").map((x) => x.n), [7, 6, 5]);
+  assert.deepEqual(D.mailFor(list, "home").map((x) => x.n), [2]);
+  assert.deepEqual(D.mailFor(list, ""), [], "자리를 안 정한 PC 는 우편함을 안 봄");
+  assert.deepEqual(D.mailFor(list, "zzz"), []);
+});
+
+test("우편함: 라벨이 없어도 양식의 '받는 쪽' 칸으로 알아봄 · 되돌릴 수 없는 일 표시", () => {
+  const body = "### 받는 쪽\n\n집 어사이드\n\n### 할 일 (동사로)\n\n찾기\n\n### 되돌릴 수 없는 일\n\n있음 — KM 승인 댓글 뒤에만\n\n### 끝 기준\n\n_No response_";
+  const x = D.parseIssue(issue(9, { labels: [], body }));
+  assert.equal(x.to, "home"); assert.equal(x.hub, true); assert.equal(x.risk, true);
+  assert.equal(D.parseIssue(issue(10, { labels: ["hub"], body: "그냥 글" })).to, "");
+});
+
+test("우편함 일: 할 일이 없을 때 TASK · 읽기·발주 대기가 먼저", () => {
+  const t = at("2026-11-30", "10:00"), mail = D.mailFor([issue(5, { title: "행사 일정 찾기" })], "store");
+  let r = D.decide({ now: t, cfg: undefined, st: {}, light: {}, mail });
+  assert.equal(r.instr.code, "TASK"); assert.equal(r.instr.n, 5); assert.match(r.instr.url, /issues\/5$/); assert.match(r.instr.why, /#5 행사 일정 찾기/);
+  assert.equal(posts(r).length, 0, "우편함 일은 시트에 아무것도 안 씀");
+  assert.ok(D.steps(r.instr).some((x) => /결과:/.test(x)));
+  r = D.decide({ now: t, cfg: { reads: "live" }, st: {}, light: { salesPush: { id: 7, at: t, status: "pending" } }, mail }); assert.equal(r.instr.code, "READ", "들어온 읽기 요청이 먼저");
+  r = D.decide({ now: t, cfg: { orders: "live" }, st: {}, light: {}, mail }); assert.equal(r.instr.code, "ARM", "발주 대기 탭이 꺼져 있으면 그게 먼저");
+  r = D.decide({ now: t, cfg: { orders: "live" }, st: {}, light: { misAgent: { at: t, grid: true, ver: "5" } }, mail }); assert.equal(r.instr.code, "TASK");
+  const risky = D.mailFor([issue(6, { body: "### 받는 쪽\n\n매장 어사이드\n\n### 되돌릴 수 없는 일\n\n있음 — KM 승인 댓글 뒤에만", labels: ["hub"] })], "store");
+  r = D.decide({ now: t, st: {}, light: {}, mail: risky }); assert.equal(r.instr.risk, 1); assert.ok(D.steps(r.instr).some((x) => /승인/.test(x) && /⚠️/.test(x)));
+});
+
+test("우편함 일: 멈춤 중이어도 함 · 우편함 일 하느라 읽기를 못 시작하면 실패로 세지 않음", () => {
+  const t = at("2026-11-30", "10:00"), mail = D.mailFor([issue(5)], "store"), cfg = { reads: "live" };
+  let r = D.decide({ now: t, cfg, st: { day: "2026-11-30", fails: 3, stop: { at: t, until: t + 60 * MIN, kind: "read", why: "잇달아 3번 실패" } }, light: {}, mail });
+  assert.equal(r.instr.code, "TASK"); assert.match(r.instr.why, /#5/);
+  // 우편함 일을 띄운 뒤 읽기 요청이 들어왔는데 10분 안에 시작 못 함 → 접되 실패로 안 셈
+  let st = D.decide({ now: t, cfg, st: {}, light: {}, mail }).st;
+  const sp = { id: 9, at: t + MIN, status: "pending" };
+  r = D.decide({ now: t + MIN, cfg, st, light: { salesPush: sp }, mail }); assert.equal(r.instr.code, "READ"); st = r.st;
+  r = D.decide({ now: t + 12 * MIN, cfg, st, light: { salesPush: sp }, mail });
+  assert.equal(r.instr.code, "CLOSE"); assert.equal(r.st.fails, 0); assert.match(r.instr.why, /우편함 일을 하느라/);
+  assert.equal(posts(r, "salesPush")[0].patch.status, "error", "요청은 풀어 줌");
+});
+
+test("우편함 글 만들기: 본문은 양식과 같은 모양이라 책상이 그대로 읽음 · 링크는 미리 채움", () => {
+  const o = { to: "store", task: "수원컨벤션센터 12월 행사 일정을 찾아 표로 & 출처", done: "3칸 표", risk: true };
+  const body = D.issueBody(o), x = D.parseIssue({ number: 3, title: D.issueTitle(o), body, labels: [{ name: "hub" }], author_association: "OWNER" });
+  assert.equal(x.to, "store"); assert.equal(x.risk, true); assert.match(x.title, /^\[매장\] 수원컨벤션센터/);
+  const u = new URL(D.issueLink(o));
+  assert.equal(u.origin + u.pathname, "https://github.com/MFGKOREA/order.html/issues/new");
+  assert.equal(u.searchParams.get("template"), "hub.yml"); assert.equal(u.searchParams.get("labels"), "hub,to:store");
+  assert.equal(u.searchParams.get("to"), "매장 어사이드"); assert.equal(u.searchParams.get("task"), o.task); assert.equal(u.searchParams.get("risk"), "있음 — KM 승인 댓글 뒤에만");
+  assert.doesNotMatch(D.issueLink(o), / /, "빈칸 없이 %20 으로");
+  assert.throws(() => D.issueLink({ to: "x", task: "a" }), /받는 쪽/);
+  assert.throws(() => D.issueLink({ to: "home", task: "가".repeat(3000) }), /너무 길어요/);
+  assert.equal(D.issueTitle({ to: "grok", title: "[그록] 이미 붙음" }), "[그록] 이미 붙음");
+});
+

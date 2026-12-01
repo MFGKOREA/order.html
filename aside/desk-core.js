@@ -93,12 +93,39 @@
   }
 
   const TEXT = {
-    IDLE: "할 일 없음", READ: "읽기 시작", ARM: "발주 대기 켜기", WAIT: "기다리기", CLOSE: "탭 닫기", STOP: "멈춤 — KM 에게 알리기",
+    IDLE: "할 일 없음", READ: "읽기 시작", ARM: "발주 대기 켜기", WAIT: "기다리기", CLOSE: "탭 닫기", STOP: "멈춤 — KM 에게 알리기", TASK: "우편함 일",
   };
+
+  // ---------- 우편함 (GitHub 이슈) ----------
+  //  허브의 일은 GitHub 이슈로 주고받음: 라벨 hub + 받는 쪽 라벨 to:store | to:home | to:grok | to:claude (또는 글의 '받는 쪽' 칸)
+  //  공개 저장소라 누구나 이슈를 열 수 있음 → KM·같이 쓰는 사람(OWNER·MEMBER·COLLABORATOR)이 연 것만 일로 봄
+  const ROLES = { store: "매장 어사이드", home: "집 어사이드", grok: "폰 그록 봇", claude: "클로드" };
+  const TRUST = /^(OWNER|MEMBER|COLLABORATOR)$/;
+  // 이슈 양식이 만든 글에서 칸 하나 읽기: "### 칸 이름\n\n값"
+  const field = (body, name) => { const m = new RegExp("###\\s*" + name + "[^\\n]*\\n+([\\s\\S]*?)(?=\\n###\\s|$)").exec(String(body || "")); const v = m ? m[1].trim() : ""; return v === "_No response_" ? "" : v; };
+  function parseIssue(it) {
+    if (!isObj(it) || it.pull_request) return null;
+    const labels = (it.labels || []).map((l) => String(typeof l === "string" ? l : l.name || ""));
+    let to = (labels.find((l) => /^to:(store|home|grok|claude)$/.test(l)) || "").slice(3);
+    if (!to) { const who = field(it.body, "받는 쪽"); to = Object.keys(ROLES).find((k) => ROLES[k] === who) || ""; }
+    return {
+      n: it.number, title: String(it.title || "").slice(0, 120), url: it.html_url || "", to,
+      hub: labels.includes("hub") || !!field(it.body, "받는 쪽"), doing: labels.includes("doing"), blocked: labels.includes("blocked"),
+      risk: /있음/.test(field(it.body, "되돌릴 수 없는 일")), trusted: TRUST.test(String(it.author_association || "")),
+      at: Date.parse(it.created_at || "") || 0, comments: +it.comments || 0,
+    };
+  }
+  // 이 책상(role)이 할 일: 믿을 수 있는 사람이 연 · 열린 · 막히지 않은 것. 하던 것(doing) 먼저, 그다음 오래된 것부터
+  function mailFor(issues, role) {
+    if (!ROLES[role]) return [];
+    return (Array.isArray(issues) ? issues : []).map(parseIssue).filter((x) => x && x.hub && x.trusted && !x.blocked && x.to === role && (!x.state || x.state === "open"))
+      .sort((a, b) => (b.doing - a.doing) || (a.at - b.at) || (a.n - b.n));
+  }
 
   function decide(input, lib) {
     lib = lib || G;
     const now = input.now, cfg = mergeCfg(input.cfg), L = cfg.lim, light = input.light || {}, full = input.full || null, fullAt = input.fullAt || 0, plan = Array.isArray(input.plan) ? input.plan : undefined;
+    const mail = Array.isArray(input.mail) ? input.mail : [];
     const st = clone(input.st), acts = [];
     const post = (body) => acts.push({ type: "post", body }), log = (msg) => acts.push({ type: "log", msg });
     const T = ymd(now), hm = hmOf(now);
@@ -107,7 +134,14 @@
       const instr = Object.assign({ code, title: TEXT[code], why: why || "" }, more || {});
       if (st.instr !== code + "|" + (instr.mode || "") + "|" + (instr.job || "")) { st.instr = code + "|" + (instr.mode || "") + "|" + (instr.job || ""); st.instrAt = now; }
       instr.since = st.instrAt;
+      if (code === "TASK") { st.taskAt = now; st.taskN = instr.n; }
       return { st, acts, instr, wantFull, cfg };
+    };
+    // 할 일이 없을 때: 우편함에 일이 있으면 그것을, 없으면 쉼
+    const idle = (why) => {
+      const m = mail[0];
+      if (m) return out("TASK", (m.doing ? "하던 일 · " : "") + `#${m.n} ${m.title}` + (mail.length > 1 ? ` (남은 일 ${mail.length - 1}개)` : ""), { n: m.n, url: m.url, risk: m.risk ? 1 : 0, job: "task" });
+      return out("IDLE", why);
     };
 
     // 날이 바뀌면 하루 횟수만 0으로
@@ -162,7 +196,7 @@
       const rq = shadow ? (full && fullAt >= R.since ? full.asidePush : null) : sp;
       if (shadow && now - fullAt >= L.fullRun) wantFull = true;
       const mine = rq && String(rq.id) === String(R.id);
-      const finish = (ok, text) => {
+      const finish = (ok, text, noCount) => {
         // 스스로 낸 요청이면 다음 차례를 정함 (확장 bg.js 와 같은 규칙)
         if (R.src === "per") {
           const failN = ok ? 0 : Math.min(9, (+st.per.failN || 0) + 1), max = lib.periodMaxRetry == null ? 3 : lib.periodMaxRetry;
@@ -171,7 +205,7 @@
         if (R.src === "auto") st.auto = Object.assign({}, st.auto, { doneAt: now }, ok ? { next: now + MIN } : {});
         st.run = null;
         st.close = { at: now, until: now + L.closeShow, text };
-        if (ok) { st.fails = 0; st.last = { at: now, ok: true, text }; log("끝: " + text); } else failOne(text);
+        if (ok) { st.fails = 0; st.last = { at: now, ok: true, text }; log("끝: " + text); } else if (noCount) { st.last = { at: now, ok: false, text }; log("접음(실패로 안 셈): " + text); } else failOne(text);
         deskBeat(true);
       };
       if (!shadow && !mine && sp.id && sp.status === "pending" && now - (sp.at || 0) < L.salesAge) {
@@ -209,7 +243,9 @@
       if (now - R.since > L.pickup) {
         if (mine) post({ action: "merge", key: R.ch, patch: { status: "error", doneAt: now, text: `어사이드가 ${Math.round(L.pickup / MIN)}분 안에 시작 못 함 · 멈춘 곳: 시작 코드 실행 전 · 다시 눌러 주세요`, cur: null, prog: null } });
         st.tried[R.id] = now;
-        finish(false, "시작 코드가 실행되지 않음"); return out("CLOSE", st.close.text);
+        // 그새 우편함 일을 띄웠으면 어사이드가 그 일을 하느라 못 본 것 → 실패로 세지 않음 (요청은 풀어 줌)
+        const busy = now - (st.taskAt || 0) < 30 * MIN && (st.taskAt || 0) <= R.since + L.pickup;
+        finish(false, busy ? "우편함 일을 하느라 시작 못 함" : "시작 코드가 실행되지 않음", busy); return out("CLOSE", st.close.text);
       }
       if (!shadow && orderPending && R.src !== "ext") return out("WAIT", "발주 전송이 먼저 — 끝나면 읽기 시작", { mode: "live", job: "read" });
       return out("READ", R.why || "", { mode: shadow ? "shadow" : "live", job: "read" });
@@ -225,14 +261,16 @@
       }
       // 읽기가 잇달아 실패해 쉬는 중이어도 발주 대기 탭은 켜 두게 함 (읽기 고장이 발주까지 막지 않게). 어사이드가 [막힘]을 누른 경우는 GW 자체가 안 되는 것이라 시키지 않음
       if (st.stop.kind === "read" && cfg.orders === "live" && !(ag.at && ag.grid === true && now - ag.at < L.armStale)) { deskBeat(); return out("ARM", "읽기는 쉬는 중 · 발주 대기 탭은 켜 둠" + (orderPending ? " (급함: 폰이 기다리는 중)" : ""), { mode: "live", job: "order", urgent: orderPending ? 1 : 0 }); }
-      deskBeat(); return out("STOP", st.stop.why);
+      deskBeat();
+      if (mail.length) return idle(st.stop.why); // 멈춤 중이어도 우편함 일은 함 (MIS 읽기와 따로인 일이 많음 · 안 되면 '막힘' 댓글)
+      return out("STOP", st.stop.why);
     }
     {
       const waiting = cfg.reads === "live" && (light.salesPush || {}).status === "pending" && now - ((light.salesPush || {}).at || 0) < L.salesAge && !st.tried[(light.salesPush || {}).id];
       if (st.close && now < (waiting ? Math.min(st.close.until, (st.close.at || 0) + L.closeMin) : st.close.until)) return out("CLOSE", st.close.text);
       st.close = null;
     }
-    if (cfg.reads === "off" && cfg.orders === "off") return out("IDLE", "꺼져 있음 (asideCfg 가 없거나 off)");
+    if (cfg.reads === "off" && cfg.orders === "off") return idle("꺼져 있음 (asideCfg 가 없거나 off)");
 
     // ---------- 3) 발주 (orders: live) — 주문등록 화면에 자동 대기 탭을 켜 둠 ----------
     if (cfg.orders === "live") {
@@ -253,7 +291,7 @@
       if (cfg.orders !== "live" && now - (st.beatAt || 0) > L.beat) { st.beatAt = now; post({ action: "set", key: "misAgent", value: { at: now, mode: "ondemand", ver: VER, auto: 1 } }); }
       const salesWaiting = sp.status === "pending" && now - (sp.at || 0) < L.salesAge && !st.tried[sp.id];
       janitor(false);
-      if (orderPending && cfg.orders !== "live") { deskBeat(); return out("IDLE", "발주 전송 중 (GW Agent 가 맡음) — 읽기는 잠시 쉼"); }
+      if (orderPending && cfg.orders !== "live") { deskBeat(); return idle("발주 전송 중 (GW Agent 가 맡음) — 읽기는 잠시 쉼"); }
       if (salesWaiting && !orderBusy) {
         st.tried[sp.id] = now;
         st.run = { ch: "salesPush", id: sp.id, since: now, src: "ext", stage: "pending", why: "들어온 요청" };
@@ -305,7 +343,7 @@
         }
       }
       deskBeat();
-      return out("IDLE", st.per.why || st.auto.msg || "다음 차례를 기다림");
+      return idle(st.per.why || st.auto.msg || "다음 차례를 기다림");
     }
 
     // ---------- 5) 읽기 (reads: shadow) — 정한 시각에 한 번, GW Agent 가 쉬는 틈에 ----------
@@ -328,10 +366,10 @@
       }
       deskBeat();
       const nextT = cfg.shadow.times.map((t) => ({ t, hm: HHMM(t) })).filter((s) => !st.sh.done[s.t] && s.hm + cfg.shadow.slotMin > hm).map((s) => s.t)[0];
-      return out("IDLE", slot ? "섀도 대기: " + (st.sh.why || "") : nextT ? "다음 섀도 " + nextT : "오늘 섀도 끝");
+      return idle(slot ? "섀도 대기: " + (st.sh.why || "") : nextT ? "다음 섀도 " + nextT : "오늘 섀도 끝");
     }
     deskBeat();
-    return out("IDLE", "발주 대기 켜져 있음");
+    return idle("발주 대기 켜져 있음");
   }
 
   // 어사이드가 실행할 시작 코드 한 줄 (북마크로도 쓸 수 있는 모양)
@@ -347,6 +385,13 @@
     if (c === "WAIT") return ["아무것도 누르지 않고 기다린다"];
     if (c === "CLOSE") return ["읽기에 쓴 MIS 탭과 GW 탭을 닫는다 (발주 대기 탭은 닫지 않는다)"];
     if (c === "STOP") return ["아무것도 하지 않는다", "KM 에게 '멈춤' 글을 그대로 알린다"];
+    if (c === "TASK") return [
+      "아래 [우편함 글 열기]로 GitHub 글을 연다 (GitHub 에 로그인된 채로)",
+      "글의 '할 일'을 '끝 기준'이 보일 때까지 한다. 글에 없는 일은 하지 않는다",
+      instr.risk ? "⚠️ 이 일에는 되돌릴 수 없는 단계가 있다: 글에 KM 의 '승인' 댓글이 있을 때만 그 단계를 한다. 없으면 그 앞에서 멈추고 댓글로 묻는다" : "저장·전송·결제·삭제·배포 단추는 누르지 않는다 (글에 KM 승인 댓글이 있을 때만)",
+      "끝나면 글 아래 댓글: 첫 줄 '결과:' 와 3줄 요약 → [Close with comment]. 못 하면 '막힘: 이유' 댓글 + 라벨 blocked (닫지 않음)",
+      "매장 매출·수량·사람 이름·비밀번호·MIS 화면 사진은 댓글에 쓰지 않는다 (공개 저장소)",
+    ];
     return ["할 일 없음"];
   }
 
@@ -366,5 +411,24 @@
     return { st, posts };
   }
 
-  G.AsideDesk = { decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, DEF, VER, ymd, hmOf };
+  // 우편함 글: 이슈 양식(.github/ISSUE_TEMPLATE/hub.yml)과 같은 모양의 본문 · 미리 채운 '새 글' 링크 (그록 봇·KM 이 폰에서 누르면 GitHub 가 열리고 [Submit])
+  const REPO_URL = "https://github.com/MFGKOREA/order.html";
+  const TAG = { store: "[매장]", home: "[집]", grok: "[그록]", claude: "[클로드]" };
+  function issueBody(o) {
+    o = o || {};
+    const part = (name, v) => `### ${name}\n\n${String(v == null || v === "" ? "_No response_" : v).trim()}`;
+    return [part("받는 쪽", ROLES[o.to] || ""), part("할 일 (동사로)", o.task), part("끝 기준", o.done), part("보고 모양", o.report), part("되돌릴 수 없는 일", o.risk ? "있음 — KM 승인 댓글 뒤에만" : "없음")].join("\n\n");
+  }
+  function issueTitle(o) { const t = String((o && o.title) || (o && o.task) || "").trim().split("\n")[0].slice(0, 90); return (TAG[o && o.to] && !t.startsWith(TAG[o.to]) ? TAG[o.to] + " " : "") + t; }
+  function issueLink(o) {
+    o = o || {};
+    if (!ROLES[o.to]) throw new Error("받는 쪽이 이상해요: store | home | grok | claude");
+    const q = [["template", "hub.yml"], ["labels", "hub,to:" + o.to], ["title", issueTitle(o)], ["to", ROLES[o.to]], ["task", o.task || ""], ["done", o.done || ""], ["report", o.report || ""], ["risk", o.risk ? "있음 — KM 승인 댓글 뒤에만" : "없음"]]
+      .filter(([, v]) => v !== "").map(([k, v]) => k + "=" + encodeURIComponent(String(v)));
+    const url = REPO_URL + "/issues/new?" + q.join("&");
+    if (url.length > 7500) throw new Error("글이 너무 길어요 (링크 7,500자 넘음) — 줄이거나 나눠 주세요");
+    return url;
+  }
+
+  G.AsideDesk = { decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, parseIssue, mailFor, issueBody, issueTitle, issueLink, ROLES, REPO_URL, DEF, VER, ymd, hmOf };
 })(typeof self !== "undefined" ? self : globalThis);

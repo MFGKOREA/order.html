@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 허브 안내 (누가 무엇을 · 어떻게 주고받나)
+    url: https://github.com/MFGKOREA/order.html/blob/main/docs/aside/README.md
+    about: 매장 어사이드 · 집 어사이드 · 폰 그록 봇 · 클로드가 이 우편함으로 일을 주고받습니다
