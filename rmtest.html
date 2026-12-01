@@ -860,39 +860,53 @@ function makeQ(e, lab) {
 }
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
-// 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만)
-function drawRR(groups, n, out, used, lab) {
+// 문제 모양 묶음: 한 회차에 같은 모양이 몰리지 않게 개수를 제한한다
+const famOf = e => e.tag ? e.tag : (e.ctx || /빈칸/.test(e.q)) ? "blank" : /정량은\?$/.test(e.q) ? "qty" : /Shelf Life/i.test(e.q) && /^\d/.test(e.a) ? "slv" : "text";
+const isNum = e => /^[-±]?\d/.test(e.a);
+// 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
+function drawRR(groups, n, out, used, lab, caps = {}) {
+  const cnt = k => out.filter(q => q && (k === "num" ? q.num : q.fam === k)).length;
+  const unitCnt = u => out.filter(q => q && q.it.u === u).length;
+  const allow = e => { const f = famOf(e); if (caps[f] != null && cnt(f) >= caps[f]) return false; if (caps.num != null && isNum(e) && cnt("num") >= caps.num) return false; if (caps.unit != null && unitCnt(byItem[e.id].u) >= caps.unit) return false; return true; };
   const gs = groups.map(g => shuffle(g)).filter(g => g.length);
   let progress = true;
   while (out.length < n && progress) {
     progress = false;
     for (const g of shuffle(gs)) {
       if (out.length >= n) break;
-      while (g.length) { const e = g.pop(); const key = e.tag ? e.q + e.a : e.id; if (used.has(key) || (!e.tag && used.has(e.id))) continue; used.add(key); if (!e.tag) used.add(e.id); out.push(makeQ(e, lab)); progress = true; break; }
+      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag ? e.q + e.a : e.id; if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (!allow(e)) continue;
+        g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); out.push(q); progress = true; break; }
     }
   }
   return out;
 }
 function startTest(mode = "main") {
   const qs = [], used = new Set();
+  const T = t => ALLQ.filter(e => e.tag === t);
   if (mode === "rec") {
-    const by = {}; ALLQ.filter(isRecQ).forEach(e => (by[byItem[e.id].g || byItem[e.id].u] ||= []).push(e));
-    drawRR(Object.values(by), TEST_N, qs, used);
+    const R = ALLQ.filter(isRecQ), byRec = list => { const by = {}; list.forEach(e => (by[byItem[e.id].g || byItem[e.id].u] ||= []).push(e)); return Object.values(by); };
+    drawRR(byRec(T("rec-ing")), 9, qs, used);
+    drawRR(byRec(T("rec-menu")), 16, qs, used);
+    drawRR(byRec(T("rec-plate")), 22, qs, used);
+    drawRR(byRec(R.filter(e => !e.tag)), TEST_N, qs, used, "", { qty: 11, blank: 12, slv: 4 });
   } else if (mode === "sl") {
     const P = ALLQ.filter(isSlQ);
-    // 품목 값 22 · 날짜 계산 10 · 순서 6 · 프렙 레시피 등 나머지 12
-    drawRR([P.filter(e => e.tag === "sl-calc")], 10, qs, used);
-    drawRR([P.filter(e => e.tag === "sl-order")], 16, qs, used);
-    drawRR([P.filter(e => byItem[e.id].u === "02" && !e.tag)], 38, qs, used);
+    // 날짜 계산 10 · 짧은/긴/N일 고르기 15 · 순서 5 · 품목 값 12 · 프렙 레시피 등 8
+    drawRR([T("sl-calc")], 10, qs, used);
+    drawRR([T("sl-pick")], 25, qs, used);
+    drawRR([T("sl-order")], 30, qs, used);
+    drawRR([P.filter(e => byItem[e.id].u === "02" && !e.tag)], 42, qs, used);
     drawRR([P.filter(e => byItem[e.id].u !== "02" && !e.tag), P.filter(e => byItem[e.id].u === "02" && !e.tag)], TEST_N, qs, used);
   } else if (mode === "km") {
-    drawRR((D.km || []).map(k => ALLQ.filter(e => k.ids.includes(e.id))), TEST_N, qs, used, "KM 기출 주제");
+    drawRR((D.km || []).map(k => ALLQ.filter(e => k.ids.includes(e.id))), TEST_N, qs, used, "KM 기출 주제", { unit: 7, num: 20, blank: 3, qty: 3 });
   } else {
+    const caps = { unit: 3, num: 18, blank: 3, qty: 3, slv: 3, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
     const hotPool = h => ALLQ.filter(e => (h.ids.includes(e.id) && !e.tag) || (e.tag && h.tags.includes(e.tag)));
     const hot = (D.hot || []).map(hotPool).filter(g => g.length);
-    drawRR(hot, hot.length, qs, used, "최근 기출 주제"); // 주제마다 1문제
-    const byPart = D.parts.map(p => ALLQ.filter(e => !e.tag && p.units.includes(byItem[e.id].u)));
-    drawRR(byPart, TEST_N, qs, used);
+    drawRR(hot, hot.length, qs, used, "최근 기출 주제", { ...caps, unit: 4 }); // 주제마다 1문제
+    const byPart = D.parts.map(p => ALLQ.filter(e => p.units.includes(byItem[e.id].u) && !/^sl-/.test(e.tag || "")));
+    drawRR(byPart, TEST_N, qs, used, "", caps);
+    drawRR(byPart, TEST_N, qs, used, "", { ...caps, num: 25, unit: 5 }); // 모자라면 조금 풀어서 채움
   }
   CK = { test: true, mode, list: shuffle(qs.filter(Boolean)).map(q => ({ q })), i: 0, res: [] };
   $("#check-title").textContent = TESTS[mode];
