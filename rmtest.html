@@ -799,6 +799,7 @@ function qprog() {
   $("#qprog").innerHTML = CK.list.map((_, k) => `<i class="${CK.res[k] === true ? "ok" : CK.res[k] === false ? "bad" : k === CK.i ? "now" : ""}"></i>`).join(""); }
 function askQ(first) {
   const { x, d } = curQ();
+  if (CK.test && x.q?.key) { const h = S.seen?.[CK.mode]; const cur = h?.[h.length - 1]; if (cur && !cur.includes(x.q.key)) { cur.push(x.q.key); save(); } }
   qs_ = { sel: null, order: d.type === "mc" ? shuffle([0, 1, 2, 3]) : null, done: false };
   qprog();
   const body = d.type === "mc"
@@ -863,6 +864,13 @@ const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf
 // 문제 모양 묶음: 한 회차에 같은 모양이 몰리지 않게 개수를 제한한다
 const famOf = e => e.tag ? e.tag : (e.ctx || /빈칸/.test(e.q)) ? "blank" : /정량은\?$/.test(e.q) ? "qty" : /Shelf Life/i.test(e.q) && /^\d/.test(e.a) ? "slv" : "text";
 const isNum = e => /^[-±]?\d/.test(e.a);
+// 최근 회차에 나온 문제 막기: 같은 TEST의 최근 3회차에 나온 문제(항목)는 다시 내지 않는다
+const RECENT_RUNS = 3;
+const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+// KM TEST는 항목이 152개뿐이라 항목 대신 문제 단위로 막는다 (문제 218개)
+let SEEN_BY_Q = false;
+const seenKey = e => e.tag || SEEN_BY_Q ? "t" + hashStr(e.q + "|" + e.a) : "i" + e.id;
+let BLOCK = new Set();
 // 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
 function drawRR(groups, n, out, used, lab, caps = {}) {
   const cnt = k => out.filter(q => q && (k === "num" ? q.num : q.fam === k)).length;
@@ -874,14 +882,29 @@ function drawRR(groups, n, out, used, lab, caps = {}) {
     progress = false;
     for (const g of shuffle(gs)) {
       if (out.length >= n) break;
-      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag ? e.q + e.a : e.id; if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (!allow(e)) continue;
-        g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); out.push(q); progress = true; break; }
+      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag ? e.q + e.a : e.id; if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || !allow(e)) continue;
+        g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); out.push(q); progress = true; break; }
     }
   }
   return out;
 }
 function startTest(mode = "main") {
   const qs = [], used = new Set();
+  S.seen ||= {}; const hist = (S.seen[mode] ||= []); SEEN_BY_Q = mode === "km";
+  // 최근 3회차 → 2회차 → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
+  for (let lvl = RECENT_RUNS; lvl >= 0 && qs.length < TEST_N; lvl--) {
+    BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat());
+    if (lvl === 0) BLOCK = new Set();
+    buildTest(mode, qs, used);
+  }
+  BLOCK = new Set();
+  hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); save();
+  CK = { test: true, mode, list: shuffle(qs.filter(Boolean)).map(q => ({ q })), i: 0, res: [] };
+  $("#check-title").textContent = TESTS[mode];
+  show("v-check");
+  askQ(true);
+}
+function buildTest(mode, qs, used) {
   const T = t => ALLQ.filter(e => e.tag === t);
   if (mode === "rec") {
     const R = ALLQ.filter(isRecQ), byRec = list => { const by = {}; list.forEach(e => (by[byItem[e.id].g || byItem[e.id].u] ||= []).push(e)); return Object.values(by); };
@@ -899,6 +922,7 @@ function startTest(mode = "main") {
     drawRR([P.filter(e => byItem[e.id].u !== "02" && !e.tag), P.filter(e => byItem[e.id].u === "02" && !e.tag)], TEST_N, qs, used);
   } else if (mode === "km") {
     drawRR((D.km || []).map(k => ALLQ.filter(e => k.ids.includes(e.id))), TEST_N, qs, used, "KM 기출 주제", { unit: 7, num: 20, blank: 3, qty: 3 });
+    drawRR((D.km || []).map(k => ALLQ.filter(e => k.ids.includes(e.id))), TEST_N, qs, used, "KM 기출 주제"); // 문제 수가 적어 모양 제한은 풀고 채움
   } else {
     const caps = { unit: 3, num: 18, blank: 3, qty: 3, slv: 3, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
     const hotPool = h => ALLQ.filter(e => (h.ids.includes(e.id) && !e.tag) || (e.tag && h.tags.includes(e.tag)));
@@ -908,10 +932,6 @@ function startTest(mode = "main") {
     drawRR(byPart, TEST_N, qs, used, "", caps);
     drawRR(byPart, TEST_N, qs, used, "", { ...caps, num: 25, unit: 5 }); // 모자라면 조금 풀어서 채움
   }
-  CK = { test: true, mode, list: shuffle(qs.filter(Boolean)).map(q => ({ q })), i: 0, res: [] };
-  $("#check-title").textContent = TESTS[mode];
-  show("v-check");
-  askQ(true);
 }
 function testDone() {
   const ok = CK.res.filter(Boolean).length, n = CK.list.length, pct = Math.round(ok / n * 100);
