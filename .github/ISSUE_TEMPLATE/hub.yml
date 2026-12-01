@@ -12,14 +12,14 @@ body:
     id: to
     attributes:
       label: 받는 쪽
-      description: "매장 어사이드 = 매장 PC · GW·MIS / 집 어사이드 = 웹 · Apps Script / 폰 그록 봇 = 폰에서 짧은 조사 / 클로드 = 앱·코드 고치기"
+      description: "매장 어사이드 = 매장 PC · GW·MIS / 집 어사이드 = 웹 · Apps Script / 폰 그록 봇 = 폰에서 짧은 조사 / 클로드 = 앱·코드 고치기. 우편함 링크로 열었으면 비워 둬도 돼요 — 받는 쪽은 라벨 to:… 로 정해집니다"
       options:
         - 매장 어사이드
         - 집 어사이드
         - 폰 그록 봇
         - 클로드
     validations:
-      required: true
+      required: false
   - type: textarea
     id: task
     attributes:
@@ -43,19 +43,20 @@ body:
     id: urgent
     attributes:
       label: 급한 정도
-      description: 급함이면 받는 쪽이 먼저 하고, 답이 늦으면 더 빨리 알립니다 (라벨 urgent 도 붙여 주세요)
+      description: 급함이면 받는 쪽이 먼저 하고, 답이 늦으면 더 빨리 알립니다. 라벨 urgent 가 붙어 있으면 여기와 상관없이 급함으로 봅니다
       options:
         - 보통
         - 급함
+      default: 0
     validations:
       required: true
   - type: dropdown
     id: risk
     attributes:
       label: 되돌릴 수 없는 일
-      description: 저장·전송·결제·삭제·배포처럼 되돌릴 수 없는 단계가 있나요?
+      description: 저장·전송·결제·삭제·배포처럼 되돌릴 수 없는 단계가 있나요? 라벨 risk 가 붙어 있으면 여기와 상관없이 '있음'으로 봅니다 (우편함 링크는 라벨로 실어 보냄)
       options:
         - 없음
         - 있음 — KM 승인 댓글 뒤에만
     validations:
-      required: true
+      required: false
