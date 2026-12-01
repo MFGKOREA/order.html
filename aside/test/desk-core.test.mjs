@@ -277,3 +277,17 @@ test("우편함 글 만들기: 본문은 양식과 같은 모양이라 책상이
   assert.equal(D.issueTitle({ to: "grok", title: "[그록] 이미 붙음" }), "[그록] 이미 붙음");
 });
 
+test("피클 허브 장부: 매장 자리 · 켰을 때만 15분마다 · [다 봤음] 또는 10분 뒤 다음 일로 · 읽기·발주 대기가 먼저", () => {
+  const t = at("2026-11-30", "10:00"), cfg = { ledger: "on" }, mail = D.mailFor([{ number: 5, title: "x", html_url: "u", author_association: "OWNER", labels: [{ name: "hub" }, { name: "to:store" }], body: "", created_at: "2026-11-30T00:00:00Z" }], "store");
+  let r = D.decide({ now: t, cfg, st: {}, light: {}, mail, role: "store" }); assert.equal(r.instr.code, "LEDGER"); assert.ok(D.steps(r.instr).some((x) => /\| 레미 \| 대기 \|/.test(x)));
+  assert.ok(D.steps(r.instr).some((x) => /#번호.*직접 넣지 않는다/.test(x)), "발주·근태 확정은 손으로 넣지 않음");
+  assert.equal(D.decide({ now: t, cfg, st: {}, light: {}, mail, role: "home" }).instr.code, "TASK", "집 자리는 장부를 안 봄");
+  assert.equal(D.decide({ now: t, cfg: {}, st: {}, light: {}, mail, role: "store" }).instr.code, "TASK", "꺼져 있으면 안 봄");
+  let st = D.ledgerDone(r.st, t + 2 * MIN);
+  r = D.decide({ now: t + 3 * MIN, cfg, st, light: {}, mail, role: "store" }); assert.equal(r.instr.code, "TASK", "다 봤음 → 우편함 일");
+  r = D.decide({ now: t + 18 * MIN, cfg, st: r.st, light: {}, mail, role: "store" }); assert.equal(r.instr.code, "LEDGER", "15분 뒤 다시");
+  r = D.decide({ now: t + 29 * MIN, cfg, st: r.st, light: {}, mail, role: "store" }); assert.equal(r.instr.code, "TASK", "다 봤음이 없어도 10분 뒤엔 다음 일로");
+  r = D.decide({ now: t, cfg: { ledger: "on", reads: "live" }, st: {}, light: { salesPush: { id: 7, at: t, status: "pending" } }, mail, role: "store" }); assert.equal(r.instr.code, "READ", "읽기 요청이 먼저");
+  assert.equal(D.clampCfg({ ledger: "on" }, "off").ledger, "off", "이 PC 한도 '보기만' 이면 장부도 안 봄"); assert.equal(D.clampCfg({ ledger: "on" }, "shadow").ledger, "on");
+});
+

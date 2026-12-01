@@ -22,9 +22,11 @@
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
 
   const DEF = {
-    reads: "off", orders: "off",
+    reads: "off", orders: "off", ledger: "off", // ledger: 피클 허브(드라이브 대화.txt)의 레미 줄을 매장 어사이드가 봄 (D-05·D-06 뒤 KM 이 켬)
     shadow: { kinds: ["recv"], times: ["10:40"], slotMin: 180 },
     lim: {
+      ledgerEvery: 15 * MIN, // 피클 허브 장부를 보는 간격 (매장 자리 · ledger on)
+      ledgerShow: 10 * MIN,  // 장부 보기를 띄워 두는 최대 시간 (다 봤음 단추가 안 눌려도 이만큼 뒤엔 다음 일로)
       pickup: 10 * MIN,      // 읽기 시작을 띄운 뒤 어사이드가 시작 코드를 실행할 때까지
       run: 14 * MIN,         // 읽기 시작 뒤 끝날 때까지 (확장의 12분 + 여유)
       closeShow: 2 * MIN,    // "탭 닫기"를 보여 주는 시간
@@ -48,6 +50,7 @@
     const out = clone(DEF);
     if (/^(off|shadow|live)$/.test(c.reads || "")) out.reads = c.reads;
     if (/^(off|live)$/.test(c.orders || "")) out.orders = c.orders;
+    if (/^(off|on)$/.test(c.ledger || "")) out.ledger = c.ledger;
     if (isObj(c.shadow)) {
       if (Array.isArray(c.shadow.kinds)) out.shadow.kinds = c.shadow.kinds.filter((k) => SHADOW_ARGS[k]).slice(0, 12);
       if (Array.isArray(c.shadow.times)) out.shadow.times = c.shadow.times.filter((t) => HHMM(t) != null).slice(0, 6);
@@ -64,6 +67,7 @@
     const reads = /^(off|shadow|live)$/.test(out.reads || "") ? out.reads : "off";
     out.reads = rank[reads] <= lim ? reads : lim === 1 ? "shadow" : "off";
     out.orders = lim === 2 && out.orders === "live" ? "live" : "off";
+    out.ledger = lim >= 1 && out.ledger === "on" ? "on" : "off"; // 장부 보기도 KM 이 이 PC 를 '섀도까지' 이상 허락했을 때만
     return out;
   }
 
@@ -93,7 +97,7 @@
   }
 
   const TEXT = {
-    IDLE: "할 일 없음", READ: "읽기 시작", ARM: "발주 대기 켜기", WAIT: "기다리기", CLOSE: "탭 닫기", STOP: "멈춤 — KM 에게 알리기", TASK: "우편함 일",
+    IDLE: "할 일 없음", READ: "읽기 시작", ARM: "발주 대기 켜기", WAIT: "기다리기", CLOSE: "탭 닫기", STOP: "멈춤 — KM 에게 알리기", TASK: "우편함 일", LEDGER: "피클 허브 장부 보기",
   };
 
   // 우편함(GitHub 이슈) 규칙은 mail-core.js (AsideMail) 에 있음 — 책상은 거기서 고른 일(mail)만 받음
@@ -117,6 +121,13 @@
     };
     // 할 일이 없을 때: 우편함에 일이 있으면 그것을, 없으면 쉼
     const idle = (why) => {
+      // 피클 허브 장부 (드라이브 대화.txt 의 레미 줄): 매장 자리 · 켜져 있을 때 15분마다 한 번. 다 봤음이 없어도 10분 뒤엔 다음 일로
+      if (cfg.ledger === "on" && input.role === "store") {
+        if (st.ledgerAt && st.ledgerAt !== st.ledgerBeat) { st.ledgerBeat = st.ledgerAt; deskBeat(true); } // 장부 본 때를 바로 시트에 (관제·상황판이 봄)
+        else deskBeat();
+        if (st.ledgerShownAt && now - st.ledgerShownAt >= L.ledgerShow) { st.ledgerAt = now; st.ledgerShownAt = 0; acts.push({ type: "log", msg: "장부 보기: 다 봤음 표시 없이 넘어감" }); }
+        else if (st.ledgerShownAt || now - (st.ledgerAt || 0) >= L.ledgerEvery) { st.ledgerShownAt = st.ledgerShownAt || now; return out("LEDGER", "피클 허브 장부(드라이브 대화.txt)에 레미 일이 있는지 봄" + (why ? " · " + why : ""), { job: "ledger" }); }
+      }
       const m = mail[0];
       if (m) return out("TASK", (m.doing ? "하던 일 · " : "") + `#${m.n} ${m.title}` + (mail.length > 1 ? ` (남은 일 ${mail.length - 1}개)` : ""), { n: m.n, url: m.url, risk: m.risk ? 1 : 0, urgent: m.urgent ? 1 : 0, approved: m.approved ? 1 : 0, job: "task" });
       return out("IDLE", why);
@@ -151,10 +162,10 @@
 
     // 책상이 살아 있음을 가끔 적음 (클라우드에서 보임). 상태가 바뀔 때도 적음
     const deskBeat = (force) => {
-      if (cfg.reads === "off" && cfg.orders === "off") return;
+      if (cfg.reads === "off" && cfg.orders === "off" && cfg.ledger !== "on") return;
       if (!force && now - (st.deskBeatAt || 0) < L.deskBeat) return;
       st.deskBeatAt = now;
-      post({ action: "set", key: "asideDesk", value: { at: now, reads: cfg.reads, orders: cfg.orders, instr: (st.instr || "").split("|")[0], fails: st.fails, stop: st.stop ? st.stop.why : "", run: st.run ? { ch: st.run.ch, id: st.run.id, stage: st.run.stage } : null, ver: VER } });
+      post({ action: "set", key: "asideDesk", value: { at: now, reads: cfg.reads, orders: cfg.orders, ledger: cfg.ledger, ledgerAt: st.ledgerAt || 0, instr: (st.instr || "").split("|")[0], fails: st.fails, stop: st.stop ? st.stop.why : "", run: st.run ? { ch: st.run.ch, id: st.run.id, stage: st.run.stage } : null, ver: VER } });
     };
     const failOne = (why, kind) => {
       st.fails++;
@@ -248,7 +259,7 @@
       if (st.close && now < (waiting ? Math.min(st.close.until, (st.close.at || 0) + L.closeMin) : st.close.until)) return out("CLOSE", st.close.text);
       st.close = null;
     }
-    if (cfg.reads === "off" && cfg.orders === "off") return idle("꺼져 있음 (asideCfg 가 없거나 off)");
+    if (cfg.reads === "off" && cfg.orders === "off") return idle(cfg.ledger === "on" ? "" : "꺼져 있음 (asideCfg 가 없거나 off)");
 
     // ---------- 3) 발주 (orders: live) — 주문등록 화면에 자동 대기 탭을 켜 둠 ----------
     if (cfg.orders === "live") {
@@ -363,6 +374,14 @@
     if (c === "WAIT") return ["아무것도 누르지 않고 기다린다"];
     if (c === "CLOSE") return ["읽기에 쓴 MIS 탭과 GW 탭을 닫는다 (발주 대기 탭은 닫지 않는다)"];
     if (c === "STOP") return ["아무것도 하지 않는다", "KM 에게 '멈춤' 글을 그대로 알린다"];
+    if (c === "LEDGER") return [
+      "드라이브 '피클' 폴더의 대화.txt 를 연다 (작업.txt 의 '접수' 줄도 같은 일)",
+      "'| 레미 | 대기 |' 또는 '| 레미 | 접수 |' 줄 가운데 아직 '| 레미 | 피클 | 완료 |' 줄이 없는 것을 오래된 것부터 하나 한다 ('확인대기'는 하지 않는다)",
+      "화면 확인·HR 조회·로그인된 사이트 조회는 그대로 하고, 끝나면 대화.txt 끝에 한 줄: '<id> | 레미 | 피클 | 완료 | 결론: … → 근거: … (출처 시각) → 확인 필요: …'",
+      "발주·근태 확정 줄(#번호)은 MIS·HR 에 직접 넣지 않는다 (저장 단추 금지) → 요청.txt 에 '#번호 실패 어사이드는 저장 단추를 누르지 않음 — KM 이 발주앱 [GW 전송]으로' 를 쓴다",
+      "결제·삭제·개인정보 바꾸기는 하지 않는다. 장부에 비밀번호·카드번호를 쓰지 않는다",
+      "다 했거나 할 줄이 없으면 아래 [장부 다 봤음] 을 누른다",
+    ];
     if (c === "TASK") return [
       "[우편함 글 열기]로 GitHub 글을 연다 (어사이드 GitHub 계정으로 로그인된 채로)",
       "먼저 [진행 댓글 복사] → 글 아래 댓글 칸에 붙여 넣고 [Comment] (하는 중이라고 알림)",
@@ -390,7 +409,10 @@
     return { st, posts };
   }
 
-  G.AsideDesk = { decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, ROLES, DEF, VER, ymd, hmOf,
+  // 어사이드가 [장부 다 봤음] 을 눌렀을 때
+  function ledgerDone(stIn, now) { const st = clone(stIn); st.ledgerAt = now; st.ledgerShownAt = 0; return st; }
+
+  G.AsideDesk = { ledgerDone, decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, ROLES, DEF, VER, ymd, hmOf,
     // 예전 이름 그대로 쓰는 곳을 위해 (mail-core.js 를 먼저 불러야 함)
     parseIssue: (...a) => M().parseIssue(...a), mailFor: (...a) => M().mailFor(...a), issueBody: (...a) => M().issueBody(...a), issueTitle: (...a) => M().issueTitle(...a), issueLink: (...a) => M().issueLink(...a), get REPO_URL() { return M().REPO_URL; } };
 })(typeof self !== "undefined" ? self : globalThis);

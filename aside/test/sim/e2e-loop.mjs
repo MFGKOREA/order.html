@@ -78,6 +78,16 @@ const i4 = submit(await g.getAttribute("#go", "href"));
 const i5 = submit(M.issueLink({ to: "claude", title: `#${i4.number} 결과 (그록)`, task: "코엑스 행사 3개 · 출처 링크" }));
 ok(i4.labels.some((l) => l.name === "to:grok") && /#4 결과 \(그록\)/.test(i5.title), `그록: 링크 → 글 #${i4.number} · 결과 글 #${i5.number} → 클로드`);
 
+// ---- 4-1) 피클 허브 다리: KM 이 켜면(asideCfg.ledger on · 이 PC 한도 섀도 이상) 매장 책상이 장부 보기를 띄움 ----
+E.set("asideCfg", { ledger: "on" });
+const store2 = await E.ctx.newPage(); await store2.addInitScript(() => { if (location.pathname.endsWith("/desk.html")) { localStorage.setItem("asideRole", "store"); localStorage.setItem("asideCap", "shadow"); } });
+await store2.goto("https://mfgkorea.github.io/order.html/aside/desk.html?tick=1200&mailEvery=3000&fresh=1");
+ok(await until(async () => (await instr(store2)).code === "LEDGER"), "피클 허브 다리 켬 → 매장 책상에 '피클 허브 장부 보기'");
+ok(await store2.isVisible("#ledgerDone") && /\| 레미 \| 대기 \|/.test(await store2.textContent("#iSteps")), "장부 보기 순서 글 · [장부 다 봤음] 단추");
+await store2.click("#ledgerDone");
+ok(await until(async () => (await instr(store2)).code !== "LEDGER"), "[장부 다 봤음] → 다음 일로 · " + (await instr(store2)).code);
+ok(await until(async () => ((E.data().asideDesk || {}).ledgerAt || 0) > 0, 20e3), "책상이 장부 본 때를 시트(asideDesk)에 남김 → 관제가 읽음");
+
 // ---- 5) 관제 (진짜 watch.mjs 를 가짜 GitHub·가짜 시트로 실행) ----
 const old = submit(M.issueLink({ to: "home", task: "오래된 집 일" }), KM, new Date(Date.now() - 30 * 3600e3).toISOString());
 const env = { ...process.env, GITHUB_ACTIONS: "true", GITHUB_TOKEN: "test", HUB_API_BASE: base, ASIDE_API: base + "/sheet", GITHUB_REPOSITORY: "MFGKOREA/order.html" };
@@ -91,6 +101,8 @@ const nudged = G.S.comments.filter((c) => /watch:late/.test(c.body));
 ok(nudged.length === 1 && nudged[0].n === old.number, `늦은 일 알림: 30시간 된 집 일 #${old.number} 에만 한 번`);
 w = await run(); ok(G.S.comments.filter((c) => /watch:late/.test(c.body)).length === 1, "관제를 또 돌려도 같은 차례에는 다시 안 알림");
 ok(G.S.issues.filter((x) => x.labels.includes("status-board")).length === 1, "상황판 글은 하나 (고쳐 씀)");
+ok(/피클 허브 \(드라이브 장부\) \| 매장 어사이드가 장부를 본 때 (방금|\d+분 전)/.test(G.S.issues.find((x) => x.labels.includes("status-board")).body), "상황판: 피클 허브 다리 — 매장 어사이드가 장부를 본 때");
+ok(/### label-list \[업무\] 흐름\n열린 일 없음/.test(G.S.issues.find((x) => x.labels.includes("status-board")).body), "상황판: label-list [업무] 흐름 칸");
 ok(!/script\.google|127\.0\.0\.1/.test(w.stdout + w.stderr), "관제 기록에 시트 주소가 안 나옴");
 
 await G.close(); await E.stop();

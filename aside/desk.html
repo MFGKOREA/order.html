@@ -17,7 +17,7 @@
   #instr[data-code="READ"], #instr[data-code="ARM"] { border-color:var(--go); }
   #instr[data-code="STOP"] { border-color:var(--bad); }
   #instr[data-code="CLOSE"] { border-color:var(--ok); }
-  #instr[data-code="TASK"] { border-color:var(--warn); }
+  #instr[data-code="TASK"], #instr[data-code="LEDGER"] { border-color:var(--warn); }
   a.task { display:inline-block; padding:8px 14px; border-radius:10px; background:var(--go); color:#fff; font-weight:800; text-decoration:none; }
   .tchips { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
   .tchips span { font-size:13px; font-weight:800; padding:2px 10px; border-radius:99px; border:1px solid var(--line); }
@@ -70,6 +70,7 @@
       <button type="button" data-stuck="GW 가 안 열림 (인터넷·VPN)">막힘: GW 가 안 열림</button>
       <button type="button" data-stuck="시작 코드가 실행되지 않음">막힘: 시작 코드 실행 안 됨</button>
       <button type="button" id="resume" class="hide">지금 다시 시작 (KM)</button>
+      <button type="button" id="ledgerDone" class="hide">장부 다 봤음</button>
     </div>
   </section>
 
@@ -222,6 +223,7 @@
     $("codeBox").classList.toggle("hide", !needCode);
     if (needCode) $("code").value = D.snippet(HERE, i.mode, i.job);
     $("resume").classList.toggle("hide", !(r.st.stop && !i.soft));
+    $("ledgerDone").classList.toggle("hide", i.code !== "LEDGER");
     document.title = `[${i.code}] 어사이드 책상`;
     const c = r.cfg;
     $("cReads").textContent = "읽기 " + ({ off: "꺼짐", shadow: "섀도", live: "실제" })[c.reads];
@@ -262,7 +264,7 @@
       if (!fullAt && !fullFailAt) await readFull(now);
       let r;
       for (let k = 0; k < 2; k++) { // 판단이 "시트 전체가 필요하다"고 하면 읽고 한 번 더
-        r = D.decide({ now: Date.now(), cfg: D.clampCfg((full || {}).asideCfg, CAP), light, full, fullAt, fullFailAt, plan, st, mail }, self);
+        r = D.decide({ now: Date.now(), cfg: D.clampCfg((full || {}).asideCfg, CAP), light, full, fullAt, fullFailAt, plan, st, mail, role: ROLE }, self);
         st = r.st;
         for (const a of r.acts) { if (a.type === "post") await post(a.body); else if (a.type === "log") log(a.msg); }
         if (!r.wantFull || !(await readFull(Date.now()))) break;
@@ -290,6 +292,7 @@
     if (API) for (const b2 of r.posts) await post(b2);
     tick();
   }; });
+  $("ledgerDone").onclick = () => { st = D.ledgerDone(st, Date.now()); ls.set("asideDeskSt", JSON.stringify(st)); log("장부 다 봤음"); tick(); };
   $("resume").onclick = () => { st.stop = null; st.fails = 0; st.stops = 0; ls.set("asideDeskSt", JSON.stringify(st)); log("다시 시작"); tick(); };
   $("reload").onclick = async () => { await readFull(Date.now(), true); tick(); };
   $("saveCap").onclick = () => { if ($("fOk").value.trim() !== "KM") { $("cfgMsg").textContent = "확인 글자가 달라요"; $("cfgMsg").classList.remove("hide"); return; } CAP = $("fCap").value; ls.set("asideCap", CAP); $("fOk").value = ""; log("이 PC 한도: " + CAP); tick(); };

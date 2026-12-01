@@ -86,3 +86,12 @@ test("늦은 일 알림: 급한 일은 더 빨리 (매장 30분)", () => {
   assert.deepEqual(ns.map((x) => x.n), [3]); assert.match(ns[0].body, /⚡ 급한 일/);
 });
 
+test("상황판: 피클 허브 다리 · label-list [업무] 흐름도 한 판에", () => {
+  const now = at("2026-12-01", "14:00");
+  let b = W.board(now, { full: { asideDesk: { at: now - 60e3, reads: "off", orders: "off", ledger: "on", ledgerAt: now - 20 * 60e3 } }, issues: [], work: [{ n: 41, title: "[업무] 인벤토리 합계 MIS 넣기", url: "https://github.com/MFGKOREA/label-list/issues/41", at: at("2026-11-29", "10:00") }] });
+  assert.match(b.md, /\| 피클 허브 \(드라이브 장부\) \| 매장 어사이드가 장부를 본 때 20분 전 \|/);
+  assert.match(b.md, /### label-list \[업무\] 흐름\n열린 일 1개 · 가장 오래된 2일 전\n- \[#41 인벤토리 합계 MIS 넣기\]/);
+  b = W.board(now, { full: {}, issues: [] });
+  assert.match(b.md, /다리 꺼짐/); assert.doesNotMatch(b.md, /label-list \[업무\]/, "못 읽었으면 뺌");
+});
+

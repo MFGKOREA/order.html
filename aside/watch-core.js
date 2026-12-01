@@ -92,6 +92,7 @@
       ["집 어사이드", "—", ago(now, lastBy("home"))],
       ["폰 그록 봇", "—", ago(now, lastBy("grok")) + " (그록이 만든 글)"],
       ["클로드", "—", ago(now, lastBy("claude"))],
+      ["피클 허브 (드라이브 장부)", desk.ledger === "on" ? `매장 어사이드가 장부를 본 때 ${ago(now, desk.ledgerAt)}` : "다리 꺼짐 (D-05·D-06 뒤 KM 이 켬)", "—"],
       ["GW Agent (크롬 확장)", ag.at ? `${ago(now, ag.at)} · ${ag.ver || "-"}${diag.code && now - (diag.at || 0) < 6 * HOUR ? " · 진단 " + diag.code : ""}` : "소식 없음", "—"],
     ];
     if (deskOn && now - desk.at > 3 * HOUR) warn.push(`매장 책상 화면 소식이 ${ago(now, desk.at)} — 매장 PC·어사이드 확인`);
@@ -148,6 +149,12 @@
     }
     const done7 = items.filter((x) => x.state === "closed" && now - x.closedAt < 7 * DAY).sort((a, b) => b.closedAt - a.closedAt).slice(0, 5);
     if (done7.length) { L1.push(`\n### 최근 끝난 일`); done7.forEach((x) => L1.push(`- ✅ [#${x.n} ${String(x.title).replace(/^(⚡\s*)?\[[^\]]+\]\s*/, "").replace(/[\[\]]/g, "").slice(0, 50)}](${x.url}) · ${ago(now, x.closedAt)}${x.s.reply && x.s.reply.text ? ` — “${x.s.reply.text.slice(0, 50)}”` : ""}`)); }
+    // label-list 의 [업무] 흐름 (레미 → 클로드 코드 → GPT 반박 → 승인 카드): 같은 판에서 보이게
+    if (Array.isArray(o.work)) {
+      const ws = o.work.slice().sort((a, b) => a.at - b.at);
+      L1.push(`\n### label-list [업무] 흐름`);
+      L1.push(ws.length ? `열린 일 ${ws.length}개 · 가장 오래된 ${ago(now, ws[0].at)}\n` + ws.slice(0, 5).map((w) => `- [#${w.n} ${String(w.title).replace(/^\[업무\]\s*/, "").replace(/[\[\]]/g, "").slice(0, 50)}](${w.url}) · ${ago(now, w.at)}`).join("\n") : "열린 일 없음");
+    }
     L1.push(`\n최근 7일 끝난 일 ${closed7.length}개${ttc.length ? ` · 끝내기까지 가운데 ${Math.round(ttc[Math.floor(ttc.length / 2)] * 10) / 10}시간` : ""}${strangers ? ` · 모르는 사람 글 ${strangers}개(무시)` : ""}`);
     if (fresh.length) { L1.push(`\n## 자료 (어제 = ${Y})`); L1.push(`| 무엇 | 됐나 | 시각 |\n|---|---|---|`); fresh.forEach((r) => L1.push(`| ${r.join(" | ")} |`)); }
     L1.push(`\n## 섀도 (GW Agent 와 맞춰 보기)`);

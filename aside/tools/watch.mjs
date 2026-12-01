@@ -58,7 +58,13 @@ const issues = [...byN.values()].map((it) => W.slimIssue(it, cOf.get(it.number) 
 
 const MAIL = globalThis.AsideMail;
 const items = [...byN.values()].map((it) => { const x = MAIL.parseIssue(it); return x && x.hub && x.trusted ? Object.assign(x, { s: MAIL.mailState(x, cOf.get(it.number) || []) }) : null; }).filter(Boolean);
-const b = W.board(now, { full, light, issues, items });
+// label-list [업무] 흐름 (공개 저장소라 열쇠 없이도 읽힘). 못 읽으면 판에서 뺌
+let work;
+try {
+  const r = await fetch(API_BASE + "/repos/MFGKOREA/label-list/issues?state=open&labels=" + encodeURIComponent("업무") + "&per_page=50", { headers: { Accept: "application/vnd.github+json", ...(process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_TOKEN ? { Authorization: "Bearer " + process.env.GITHUB_TOKEN } : {}) } });
+  if (r.ok) work = (await r.json()).filter((it) => !it.pull_request).map((it) => ({ n: it.number, title: it.title, url: it.html_url, at: Date.parse(it.created_at) || 0 }));
+} catch (e) {}
+const b = W.board(now, { full, light, issues, items, work });
 const md = b.md + (sheetNote ? `\n\n_${sheetNote}_` : "");
 const ns = W.nudges(now, items);
 say(`우편함 글 ${issues.filter((x) => x.hub).length}개 (열린 것 ${issues.filter((x) => x.hub && x.state === "open").length}) · 지금 볼 것 ${b.warn.length}개 · 늦은 일 알림 ${ns.length}개${sheetNote ? " · " + sheetNote : ""}`);
