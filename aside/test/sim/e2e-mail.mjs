@@ -42,7 +42,7 @@ ok(await until(async () => /#16/.test((await view(p)).why)), "하던 일(doing)�
 E.gh.issues = E.gh.issues.filter((x) => x.number !== 16).map((x) => (x.number === 11 ? { ...x, labels: [...x.labels, { name: "blocked" }] } : x));
 ok(await until(async () => (await view(p)).code === "IDLE"), "막힘(blocked)을 붙이면 일에서 빠지고 '할 일 없음'");
 // GitHub 가 안 될 때
-E.gh.down = true; await sleep(4500);
+E.gh.down = true; await until(async () => /GitHub/.test((await view(p)).mail), 15e3);
 v = await view(p); ok(v.code === "IDLE" && /GitHub/.test(v.mail) && !p.__errs.length, "GitHub 가 안 되면 알리기만 · 화면 오류 없음 · " + v.mail);
 E.gh.down = false; E.gh.limit = true; await until(async () => /횟수 제한/.test((await view(p)).mail), 12e3);
 v = await view(p); const hL = E.gh.hits; await sleep(9000);
