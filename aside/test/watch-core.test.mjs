@@ -1,0 +1,60 @@
+// 관제(watch-core.js) 시험 — node --test aside/test/
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "module";
+createRequire(import.meta.url)("../watch-core.js");
+const W = globalThis.AsideWatch, MIN = 60e3, HOUR = 3600e3;
+const at = (day, hhmm) => Date.parse(`${day}T${hhmm}:00+09:00`);
+const raw = (n, o = {}) => ({ number: n, title: o.title || "일 " + n, state: o.state || "open", author_association: o.who || "OWNER", created_at: new Date(o.at).toISOString(), closed_at: o.closed ? new Date(o.closed).toISOString() : null, labels: (o.labels || ["hub", "to:store"]).map((name) => ({ name })), body: o.body || "" });
+const cm = (body, t, login = "MFGKOREA") => ({ body, created_at: new Date(t).toISOString(), user: { login } });
+
+test("누가 썼나: 댓글 첫머리", () => {
+  assert.equal(W.whoSaid("[매장 어사이드] 결과: 됨"), "store"); assert.equal(W.whoSaid("  [집 어사이드]\n결과"), "home");
+  assert.equal(W.whoSaid("[클로드] 확인함"), "claude"); assert.equal(W.whoSaid("결과: 됨"), "");
+});
+
+test("영업시간만 셈: 매장은 09~22시", () => {
+  assert.equal(W.busyMinutes(at("2026-12-01", "21:00"), at("2026-12-02", "10:00"), [540, 1320]), 120);
+  assert.equal(W.busyMinutes(at("2026-12-01", "23:00"), at("2026-12-02", "08:00"), [540, 1320]), 0);
+  assert.equal(W.busyMinutes(at("2026-12-01", "10:00"), at("2026-12-01", "11:30")), 90);
+});
+
+test("늦은 일 알림: 받는 쪽 첫 답이 없고 기준을 넘긴 것만 · 한 번만 · 모르는 사람·막힘은 빼고", () => {
+  const now = at("2026-12-01", "15:00");
+  const xs = [
+    W.slimIssue(raw(3, { at: at("2026-12-01", "10:00") }), []),                                                      // 매장 5시간 → 알림
+    W.slimIssue(raw(4, { at: at("2026-12-01", "14:00") }), []),                                                      // 매장 1시간 → 아직
+    W.slimIssue(raw(5, { at: at("2026-12-01", "08:00") }), [cm("[매장 어사이드] 진행: 보는 중", at("2026-12-01", "09:10"))]), // 답 있음
+    W.slimIssue(raw(6, { at: at("2026-12-01", "08:00") }), [cm("⏰ …\n<!-- watch:late:store -->", at("2026-12-01", "11:00"), "github-actions[bot]")]), // 이미 알림
+    W.slimIssue(raw(7, { at: at("2026-12-01", "08:00"), who: "NONE" }), []),                                         // 모르는 사람
+    W.slimIssue(raw(8, { at: at("2026-12-01", "08:00"), labels: ["hub", "to:store", "blocked"] }), []),             // 막힘
+    W.slimIssue(raw(9, { at: at("2026-11-29", "10:00"), labels: ["hub", "to:home"] }), []),                         // 집 2일 넘음 → 알림
+    W.slimIssue(raw(10, { at: at("2026-11-29", "10:00"), labels: ["hub", "to:grok"] }), []),                        // 그록, 답 글 있음
+    W.slimIssue(raw(11, { at: at("2026-11-30", "10:00"), labels: ["hub", "to:claude"], title: "[클로드] 그록 연결됨" }), [cm("[클로드] 확인", at("2026-11-30", "11:00"))]),
+    W.slimIssue(raw(13, { at: at("2026-11-30", "10:00"), labels: ["hub", "to:claude"] }), []),                     // 클로드 8시간 넘음 → 알림
+    W.slimIssue(raw(12, { at: at("2026-12-01", "08:00"), labels: ["hub", "to:claude"] }), [cm("[클로드] 봄", at("2026-12-01", "08:30"))]),
+  ];
+  const ns = W.nudges(now, xs);
+  assert.deepEqual(ns.map((x) => x.n), [3, 9, 13]);
+  assert.match(ns[0].body, /매장 어사이드.*답이 아직 없어요.*영업시간/s); assert.match(ns[0].body, /<!-- watch:late:store -->/);
+  assert.doesNotMatch(JSON.stringify(xs), /"body"/, "본문은 들고 다니지 않음");
+});
+
+test("상황판: 값 없이 있다/없다·시각·건수 · 지금 볼 것", () => {
+  const now = at("2026-12-01", "14:00");
+  const full = {
+    forecast: { "2026-11-30": { act: "5123456" } }, "menuDay.2026-11-30": { at: at("2026-12-01", "06:43"), rows: [{ m: "비밀메뉴", q: 77 }] },
+    misRecvScan: { at: at("2026-12-01", "10:00") }, nowSales: { at: at("2026-12-01", "12:40"), day: "2026-12-01", gross: 987654 },
+    asideDesk: { at: at("2026-12-01", "09:00"), reads: "shadow", orders: "off", instr: "IDLE" }, asideShadow: { runs: { 1: { at: at("2026-12-01", "10:45"), ok: true, kind: "recv", same: 31, nDiff: 0, nMiss: 0 } } },
+  };
+  const light = { misAgent: { at: at("2026-12-01", "13:59"), ver: "1.17.7", mode: "ondemand" }, gwDiag: { code: "vpn", at: at("2026-11-24", "10:00") } };
+  const issues = [W.slimIssue(raw(3, { at: at("2026-12-01", "10:00") }), []), W.slimIssue(raw(4, { at: at("2026-12-01", "10:00"), labels: ["hub", "to:home", "blocked"] }), []), W.slimIssue(raw(9, { at: at("2026-11-29", "10:00"), labels: ["hub"], body: "### 받는 쪽\n\n폰 그록 봇" }), [])];
+  const b = W.board(now, { full, light, issues });
+  assert.match(b.md, /# 📊 허브 상황판/); assert.match(b.md, /<!-- watch:board -->/);
+  assert.match(b.md, /\| 매장 어사이드 \| 1 \| 0 \| 0 \|/); assert.match(b.md, /\| 폰 그록 봇 \| 1 \|/);
+  assert.match(b.md, /어제 Gross \(forecast\) \| ✅/); assert.match(b.md, /어제 세트 판매 \| ❌/); assert.match(b.md, /같음 31 · 다름 0/);
+  assert.ok(b.warn.some((w) => /책상 화면 소식이/.test(w)), "책상 소식이 3시간 넘으면 경고");
+  assert.ok(b.warn.some((w) => /#4 막힘/.test(w)));
+  assert.ok(!b.warn.some((w) => /진단: vpn/.test(w)), "오래된 진단은 경고로 안 올림");
+  assert.doesNotMatch(b.md, /5123456|987654|비밀메뉴|77/, "매출·수량·메뉴 이름이 안 새어 나감");
+});

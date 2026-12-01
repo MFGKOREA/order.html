@@ -1,0 +1,46 @@
+# 시험: 어사이드 도구가 label-list 의 최신 읽기 코드와 여전히 맞는지 (PR 마다 + 매일 새벽)
+#  label-list 를 고치면 시작 코드가 깨질 수 있어서 매일 그쪽 main 으로 다시 돌림 (위험 R-07)
+name: aside-test
+on:
+  pull_request:
+    paths: ["aside/**", ".github/workflows/aside-test.yml"]
+  push:
+    branches: [main]
+    paths: ["aside/**"]
+  schedule:
+    - cron: "41 20 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LABEL_LIST: ${{ github.workspace }}/label-list
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: MFGKOREA/label-list
+          path: label-list
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 브라우저 준비
+        run: |
+          npm i --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+          echo "CHROMIUM=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - name: 단위 시험
+        run: node --test aside/test/*.test.mjs
+      - name: 시작 코드 (가짜 MIS · 가짜 시트 · 진짜 읽기 코드)
+        run: node aside/test/sim/e2e-starter.mjs
+      - name: 책상 화면
+        run: node aside/test/sim/e2e-desk.mjs
+      - name: 우편함
+        run: node aside/test/sim/e2e-mail.mjs
+      - name: 기능 시험 화면
+        run: node aside/test/sim/e2e-selftest.mjs
+      - name: 가상 30일
+        run: node aside/test/bt/schedule.mjs --days 30 --seed 1
