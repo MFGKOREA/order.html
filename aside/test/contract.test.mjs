@@ -19,11 +19,35 @@ function readForm() {
   for (const b of blocks) {
     const type = b.split("\n")[0].trim(), id = (/\n    id: (\S+)/.exec(b) || [])[1], label = (/\n      label: (.+)/.exec(b) || [])[1];
     const opts = []; const o = /\n      options:\n((?:        - .+\n?)+)/.exec(b); if (o) o[1].trim().split("\n").forEach((l) => opts.push(l.replace(/^\s*- /, "").trim()));
-    if (id) out.fields.push({ type, id, label: label && label.trim(), options: opts });
+    const def = /\n      default: (\d+)/.exec(b), req = /\n      required: true/.test(b);
+    if (id) out.fields.push({ type, id, label: label && label.trim(), options: opts, required: req, def: def ? +def[1] : null });
   }
   return out;
 }
 const HUB_LABELS = (() => { const t = read("aside/tools/hub.mjs"); return [...t.matchAll(/\["([\w:-]+)", "[0-9a-f]{6}"/g)].map((m) => m[1]); })();
+
+// GitHub 가 우편함 링크로 연 새 글 양식을 [Create] 했을 때 만드는 글 (12.02 #21 에서 본 대로):
+//  제목·라벨·글칸(input·textarea)은 주소 값으로 채워지고, 드롭다운은 주소 값을 쓰지 않음 → 기본값(default) 또는 None(_No response_)
+//  필수(required) 칸이 비면 "An option must be selected" 로 막힘
+function githubSubmit(url) {
+  const f = readForm(), q = new URL(url).searchParams, missing = [];
+  const body = f.fields.filter((x) => x.type !== "markdown").map((x) => {
+    const v = x.type === "dropdown" ? (x.def != null ? x.options[x.def] : "") : (q.get(x.id) || "");
+    if (x.required && !v) missing.push(x.label);
+    return `### ${x.label}\n\n${v || "_No response_"}`;
+  }).join("\n\n");
+  return { missing, issue: { number: 99, title: q.get("title"), body, labels: (q.get("labels") || "").split(",").filter(Boolean).map((name) => ({ name })), author_association: "OWNER", state: "open" } };
+}
+
+test("우편함 링크 → GitHub 양식: 손대지 않고 바로 [Create] 가 통과하고, 받는 쪽·급함·되돌릴 수 없는 일이 그대로 읽힘 (16가지)", () => {
+  for (const to of Object.keys(M.ROLES)) for (const urgent of [false, true]) for (const risk of [false, true]) {
+    const r = githubSubmit(M.issueLink({ to, task: "할 일 " + to, done: "끝", urgent, risk })), x = M.parseIssue(r.issue), tag = `${to}·${urgent ? "급함" : "보통"}·${risk ? "위험" : "없음"}`;
+    assert.deepEqual(r.missing, [], tag + ": 필수 칸이 비어 [Create] 가 막힘 — " + r.missing.join(", "));
+    assert.equal(x.to, to, tag + ": 받는 쪽"); assert.equal(!!x.urgent, urgent, tag + ": 급함"); assert.equal(!!x.risk, risk, tag + ": 되돌릴 수 없는 일");
+    assert.ok(x.hub && x.trusted, tag + ": 우편함 글로 보임");
+    assert.equal(M.mailFor([r.issue], to).length, 1, tag + ": 받는 쪽 책상에 뜸");
+  }
+});
 
 test("글 양식 ↔ 우편함 규칙: 칸 이름·순서·선택지가 같음", () => {
   const f = readForm(), byId = Object.fromEntries(f.fields.map((x) => [x.id, x]));
@@ -102,7 +126,7 @@ test("그록 안내서의 링크는 그대로 쓸 수 있음", () => {
   const ghs = [...t.matchAll(/https:\/\/github\.com\/MFGKOREA\/order\.html\/issues\/new\?[^\s`]+/g)].map((m) => new URL(m[0]));
   assert.ok(mails.length >= 1 && ghs.length >= 1);
   for (const u of mails) if (u.searchParams.get("to") !== "받는쪽") { assert.ok(M.ROLES[u.searchParams.get("to")], u.href); assert.ok(u.searchParams.get("task")); }
-  for (const u of ghs) { assert.equal(u.searchParams.get("template"), "hub.yml"); for (const l of u.searchParams.get("labels").split(",")) assert.ok(HUB_LABELS.includes(l), l); assert.ok(Object.values(M.ROLES).includes(u.searchParams.get("to"))); }
+  for (const u of ghs) { assert.equal(u.searchParams.get("template"), "hub.yml"); const ls = u.searchParams.get("labels").split(","); for (const l of ls) assert.ok(HUB_LABELS.includes(l), l); assert.ok(ls.some((l) => /^to:(store|home|grok|claude)$/.test(l)), "받는 쪽은 라벨로 (GitHub 는 드롭다운을 주소로 안 채움)"); assert.deepEqual(githubSubmit(u.href).missing, [], "손대지 않고 [Create] 가 통과해야 함"); }
 });
 
 test("워크플로·화면이 가리키는 파일이 있음", () => {

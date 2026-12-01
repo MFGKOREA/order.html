@@ -71,7 +71,7 @@ test("공개 글 점검", () => {
 
 test("새 글 링크: 급함 라벨 · 양식 칸 · 길이 제한", () => {
   const u = new URL(M.issueLink({ to: "home", task: "가", urgent: true, risk: true }));
-  assert.equal(u.searchParams.get("labels"), "hub,to:home,urgent"); assert.equal(u.searchParams.get("urgent"), "급함"); assert.match(u.searchParams.get("title"), /^⚡ \[집\] 가/);
+  assert.equal(u.searchParams.get("labels"), "hub,to:home,urgent,risk"); assert.equal(u.searchParams.get("urgent"), "급함"); assert.match(u.searchParams.get("title"), /^⚡ \[집\] 가/);
   assert.equal(M.parseIssue({ number: 9, labels: [{ name: "hub" }], body: M.issueBody({ to: "home", task: "가", urgent: true }), author_association: "OWNER" }).urgent, true);
   assert.throws(() => M.issueLink({ to: "home", task: "가".repeat(3000) }), /너무 길어요/);
   assert.throws(() => M.issueLink({ task: "가" }), /받는 쪽/);

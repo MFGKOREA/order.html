@@ -292,7 +292,7 @@ test("우편함 글 만들기: 본문은 양식과 같은 모양이라 책상이
   assert.equal(x.to, "store"); assert.equal(x.risk, true); assert.match(x.title, /^\[매장\] 수원컨벤션센터/);
   const u = new URL(D.issueLink(o));
   assert.equal(u.origin + u.pathname, "https://github.com/MFGKOREA/order.html/issues/new");
-  assert.equal(u.searchParams.get("template"), "hub.yml"); assert.equal(u.searchParams.get("labels"), "hub,to:store");
+  assert.equal(u.searchParams.get("template"), "hub.yml"); assert.equal(u.searchParams.get("labels"), "hub,to:store,risk"); // GitHub 가 드롭다운을 안 채워 위험은 라벨로
   assert.equal(u.searchParams.get("to"), "매장 어사이드"); assert.equal(u.searchParams.get("task"), o.task); assert.equal(u.searchParams.get("risk"), "있음 — KM 승인 댓글 뒤에만");
   assert.doesNotMatch(D.issueLink(o), / /, "빈칸 없이 %20 으로");
   assert.throws(() => D.issueLink({ to: "x", task: "a" }), /받는 쪽/);

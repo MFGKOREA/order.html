@@ -59,9 +59,9 @@ https://mfgkorea.github.io/order.html/aside/mail.html?to=받는쪽&task=할일&d
 https://mfgkorea.github.io/order.html/aside/mail.html?to=store&task=%EC%88%98%EC%9B%90%EC%BB%A8%EB%B2%A4%EC%85%98%EC%84%BC%ED%84%B0%20%EB%88%84%EB%A6%AC%EC%A7%91%EC%97%90%EC%84%9C%2012%EC%9B%94%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95%EC%9D%84%20%EC%B0%BE%EC%95%84%20%ED%91%9C%EB%A1%9C&done=%EB%82%A0%EC%A7%9C%C2%B7%ED%96%89%EC%82%AC%C2%B7%EC%98%88%EC%83%81%20%EC%9D%B8%EC%9B%90%20%ED%91%9C
 ```
 
-화면을 거치지 않고 GitHub 새 글을 바로 여는 링크도 됩니다(받는 쪽 라벨·제목까지 직접 채워야 함):
+화면을 거치지 않고 GitHub 새 글을 바로 여는 링크도 됩니다. **받는 쪽 · 급함 · 되돌릴 수 없는 일은 라벨로** 실어야 합니다 — GitHub 는 주소 값으로 드롭다운을 채우지 않습니다(12.02 #21). 라벨: 받는 쪽 `to:store`·`to:home`·`to:grok`·`to:claude` · 급하면 `urgent` · 되돌릴 수 없는 일이면 `risk`. 양식의 드롭다운은 비워 둔 채 [Create] 해도 됩니다.
 ```
-https://github.com/MFGKOREA/order.html/issues/new?template=hub.yml&labels=hub%2Cto%3Astore&title=%5B%EB%A7%A4%EC%9E%A5%5D%2012%EC%9B%94%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95&to=%EB%A7%A4%EC%9E%A5%20%EC%96%B4%EC%82%AC%EC%9D%B4%EB%93%9C&task=%EC%88%98%EC%9B%90%EC%BB%A8%EB%B2%A4%EC%85%98%EC%84%BC%ED%84%B0%20%EB%88%84%EB%A6%AC%EC%A7%91%EC%97%90%EC%84%9C%2012%EC%9B%94%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95%EC%9D%84%20%EC%B0%BE%EC%95%84%20%ED%91%9C%EB%A1%9C&urgent=%EB%B3%B4%ED%86%B5&risk=%EC%97%86%EC%9D%8C
+https://github.com/MFGKOREA/order.html/issues/new?template=hub.yml&labels=hub%2Cto%3Astore&title=%5B%EB%A7%A4%EC%9E%A5%5D%2012%EC%9B%94%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95&task=%EC%88%98%EC%9B%90%EC%BB%A8%EB%B2%A4%EC%85%98%EC%84%BC%ED%84%B0%20%EB%88%84%EB%A6%AC%EC%A7%91%EC%97%90%EC%84%9C%2012%EC%9B%94%20%ED%96%89%EC%82%AC%20%EC%9D%BC%EC%A0%95%EC%9D%84%20%EC%B0%BE%EC%95%84%20%ED%91%9C%EB%A1%9C
 ```
 
 ## 3. 그록 몫의 일 (`to:grok`)

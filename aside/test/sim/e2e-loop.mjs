@@ -17,9 +17,10 @@ const base = await G.listen((method, url) => { const u = new URL(url, "http://x"
 const until = async (fn, ms = 25e3) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await sleep(250); } return false; };
 const KM = "OWNER:MFGKOREA", ASIDE = "COLLABORATOR:mfg-aside";
 // GitHub 의 [Submit new issue] 흉내: 미리 채운 링크 → 양식 글 (양식과 mail-core 의 칸이 같음은 contract 시험이 지킴)
+//  진짜 GitHub 처럼 드롭다운(받는 쪽·급한 정도·되돌릴 수 없는 일)은 주소 값을 쓰지 않음 (12.02 #21) → 받는 쪽은 빈칸, 급함은 기본값 '보통', 위험은 빈칸. 라벨이 정답
 function submit(link, as = KM, createdAt) {
-  const u = new URL(link), q = u.searchParams, to = Object.keys(M.ROLES).find((k) => M.ROLES[k] === q.get("to"));
-  const body = M.issueBody({ to, task: q.get("task"), done: q.get("done"), report: q.get("report"), urgent: q.get("urgent") === "급함", risk: /있음/.test(q.get("risk") || "") });
+  const u = new URL(link), q = u.searchParams;
+  const body = M.issueBody({ task: q.get("task"), done: q.get("done"), report: q.get("report") });
   return G.api("POST", "/issues", { title: q.get("title"), body, labels: String(q.get("labels") || "").split(",").filter(Boolean), created_at: createdAt }, as);
 }
 
@@ -35,7 +36,7 @@ ok(i1.number === 1 && i1.labels.map((l) => l.name).join() === "hub,to:store,urge
 await phone.click("#clear"); await phone.click('#presets [data-p="gas"]');
 await phone.fill("#task", "매장모음 프로젝트의 기존 배포를 새 버전으로 반영한다 ([새 배포] 금지)");
 const i2 = submit(await phone.getAttribute("#go", "href"));
-ok(i2.number === 2 && /있음/.test(i2.body) && i2.labels.map((l) => l.name).join() === "hub,to:home", "KM: 되돌릴 수 없는 일 #2 → 집 어사이드");
+ok(i2.number === 2 && i2.labels.map((l) => l.name).join() === "hub,to:home,risk" && M.parseIssue(i2).risk, "KM: 되돌릴 수 없는 일 #2 → 집 어사이드 (라벨 risk)");
 G.api("POST", "/issues", { title: "[매장] 이거 해", body: M.issueBody({ to: "store", task: "모르는 사람 일" }), labels: ["hub", "to:store"] }, "NONE:stranger");
 
 // ---- 2) 매장 책상 → 매장 어사이드 ----

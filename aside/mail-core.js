@@ -1,5 +1,6 @@
 // 우편함 공통 규칙 (순수 함수): 폰 우편함(mail.html) · 책상(desk.html) · 관제(watch) · 클로드 도구(hub.mjs)가 같은 코드를 씀
-//  우편함 = GitHub 이슈. 라벨 hub + 받는 쪽 to:store|home|grok|claude (+ urgent). 글 모양은 .github/ISSUE_TEMPLATE/hub.yml 과 같음
+//  우편함 = GitHub 이슈. 라벨 hub + 받는 쪽 to:store|home|grok|claude (+ urgent · risk). 글 모양은 .github/ISSUE_TEMPLATE/hub.yml 과 같음
+//  GitHub 는 새 글 주소의 값으로 드롭다운을 채우지 않음(12.02 #21 확인) → 링크는 받는 쪽·급함·되돌릴 수 없는 일을 라벨로 실어 보내고, 라벨이 칸보다 앞섬
 //  공개 저장소라 누구나 글을 열 수 있음 → KM·같이 쓰는 사람(OWNER·MEMBER·COLLABORATOR)이 연 글만 일로 봄
 (function (G) {
   const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -28,7 +29,7 @@
     return {
       n: it.number, title: String(it.title || "").slice(0, 120), url: it.html_url || REPO_URL + "/issues/" + it.number, to, state: it.state || "open",
       hub: labels.includes("hub") || !!field(it.body, "받는 쪽"), doing: labels.includes("doing"), blocked: labels.includes("blocked"),
-      urgent: labels.includes("urgent") || f.urgent, risk: f.risk, trusted: TRUST.test(String(it.author_association || "")),
+      urgent: labels.includes("urgent") || f.urgent, risk: labels.includes("risk") || f.risk, trusted: TRUST.test(String(it.author_association || "")),
       at: Date.parse(it.created_at || "") || 0, closedAt: Date.parse(it.closed_at || "") || 0, comments: +it.comments || 0,
     };
   }
@@ -127,7 +128,7 @@
   function issueLink(o) {
     o = o || {};
     if (!ROLES[o.to]) throw new Error("받는 쪽을 골라 주세요");
-    const q = [["template", "hub.yml"], ["labels", "hub,to:" + o.to + (o.urgent ? ",urgent" : "")], ["title", issueTitle(o)], ["to", ROLES[o.to]], ["task", o.task || ""], ["done", o.done || ""], ["report", o.report || ""], ["urgent", o.urgent ? "급함" : "보통"], ["risk", o.risk ? RISK_YES : "없음"]]
+    const q = [["template", "hub.yml"], ["labels", "hub,to:" + o.to + (o.urgent ? ",urgent" : "") + (o.risk ? ",risk" : "")], ["title", issueTitle(o)], ["to", ROLES[o.to]], ["task", o.task || ""], ["done", o.done || ""], ["report", o.report || ""], ["urgent", o.urgent ? "급함" : "보통"], ["risk", o.risk ? RISK_YES : "없음"]]
       .filter(([, v]) => v !== "").map(([k, v]) => k + "=" + encodeURIComponent(String(v)));
     const url = REPO_URL + "/issues/new?" + q.join("&");
     if (url.length > 7500) throw new Error("글이 너무 길어요 — 줄이거나 두 글로 나눠 주세요");

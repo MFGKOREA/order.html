@@ -33,6 +33,7 @@ const ago = (iso) => { const m = (Date.now() - Date.parse(iso)) / 60e3; return m
 const LABELS = [
   ["hub", "0e8a16", "허브 우편함 일"], ["to:store", "1d76db", "받는 쪽: 매장 어사이드 (매장 PC)"], ["to:home", "5319e7", "받는 쪽: 집 어사이드 (집 PC)"],
   ["to:grok", "fbca04", "받는 쪽: 폰 그록 봇"], ["to:claude", "d93f0b", "받는 쪽: 클로드"], ["doing", "c2e0c6", "하는 중"], ["blocked", "b60205", "막힘 — 까닭은 댓글"], ["urgent", "e99695", "⚡ 급함 — 먼저 하고 늦으면 빨리 알림"],
+  ["risk", "5319e7", "🔒 되돌릴 수 없는 일 — KM 승인 댓글 뒤에만"],
 ];
 
 if (cmd === "list") {
@@ -49,7 +50,7 @@ if (cmd === "list") {
 } else if (cmd === "new") {
   const o = { to: flag("to"), task: flag("task"), title: flag("title"), done: flag("done"), report: flag("report"), risk: !!flag("risk"), urgent: !!flag("urgent") };
   if (!D.ROLES[o.to]) die("--to store|home|grok|claude"); if (!o.task || o.task === true) die("--task \"할 일\"");
-  const it = gh(`repos/${REPO}/issues`, { method: "POST", body: { title: D.issueTitle(o), body: D.issueBody(o) + "\n\n_보낸 쪽: 클로드_", labels: ["hub", "to:" + o.to].concat(o.urgent ? ["urgent"] : []) } });
+  const it = gh(`repos/${REPO}/issues`, { method: "POST", body: { title: D.issueTitle(o), body: D.issueBody(o) + "\n\n_보낸 쪽: 클로드_", labels: ["hub", "to:" + o.to].concat(o.urgent ? ["urgent"] : [], o.risk ? ["risk"] : []) } });
   console.log(`만듦: #${it.number} ${it.html_url}`);
 } else if (cmd === "say" || cmd === "close") {
   const n = +pos[0] || die("번호를 알려 주세요"), text = pos.slice(1).join(" ");
