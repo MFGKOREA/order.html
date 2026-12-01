@@ -2,7 +2,12 @@
 //   READ → MIS 첫 화면을 열고 책상의 '시작 코드'를 실행 · ARM → 주문등록 화면에서 실행 · CLOSE → 읽기 탭 닫기 · 그 밖에는 아무것도 안 함
 //  화면 시계는 한국 시각 10:39(발주 시간대 밖)로 맞춰 돌림. 진짜 시트·MIS 에는 아무 요청도 안 나감
 //  사용: node aside/test/sim/e2e-desk.mjs
-import { start, checker, seed, kday } from "./env.mjs";
+import { start, checker, seed, kday, LL } from "./env.mjs";
+import fs from "fs";
+import path from "path";
+import { createRequire } from "module";
+createRequire(import.meta.url)("../../desk-core.js");
+const DK = globalThis.AsideDesk;
 const { ok, done } = checker();
 const E = await start();
 const D = () => E.data(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -81,9 +86,12 @@ E.set("asideCfg", { reads: "live", lim: LIM });
 for (const k of Object.keys(D()).filter((x) => x.startsWith("misRecv."))) E.gas.post({ action: "set", key: k, value: null });
 E.gas.post({ action: "set", key: "misAgent", value: null });
 // 하루 한 번 일은 이미 받아 둔 것으로(상시 수집이 끼어들지 않게) — 끼어드는 경우는 되돌려 보기(bt)에서 따로 봄
-const VT0 = kday(vnow());
-for (const k of ["hourShare", "misOrderScan", "misRecvScan", "misXferScan", "misSetScan"]) E.set(k, { at: vnow(), to: VT0 });
-E.set("gwScout", { at: vnow(), menus: [] });
+//  일 목록은 label-list 계획표(gw-plan.json)에서 읽음: 새 일이 더해져도 이 시험이 깨지지 않게 (12.01 비교수불부(월)가 더해져 깨졌음)
+//  칸 이름은 책상과 같은 planFor 로 풂 ({PM} = 지난달)
+const VT0 = kday(vnow()), PLAN = DK.planFor(JSON.parse(fs.readFileSync(path.join(LL, "gw-plan.json"), "utf8")), vnow());
+const DAILY_KEYS = PLAN.filter((j) => j && j.key && !j.everyMin && !/^(gross|menu|now)$/.test(j.kind)).map((j) => j.key.split("{Y}").join(kday(vnow() - 864e5)));
+for (const k of DAILY_KEYS) E.set(k, { at: vnow(), to: VT0, menus: [], rows: [] });
+ok(DAILY_KEYS.length >= 6 && !DAILY_KEYS.some((k) => /[{}]/.test(k)), "계획표의 하루 한 번 일 " + DAILY_KEYS.length + "개를 받아 둔 것으로 함 · " + DAILY_KEYS.join(" "));
 desk = await openDesk();
 await until(async () => !!(await codeOf(desk)), 20e3); await sleep(2500);
 ok((await codeOf(desk)) === "IDLE", "실제: 받을 것이 없으면 '할 일 없음' · " + (await desk.evaluate(() => document.getElementById("iWhy").textContent)));

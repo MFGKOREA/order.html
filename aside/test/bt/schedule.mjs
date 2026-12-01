@@ -69,6 +69,7 @@ function simulate(P) {
       else if (k === "menu" && !R.today) { const mf = (rq.kind === "menu" ? rq : (rq.also || {}).menu) || {}; for (let x = mf.from || Y; x <= (mf.to || Y); x = addDay(x, 1)) if (x < T && !sheet["menuDay." + x]) { sheet["menuDay." + x] = { at: now, rows: [] }; M.firstIn["m" + x] = now; } }
       else if (k === "now") { sheet.nowSales = { at: now, day: T }; const slot = T + " " + String(Math.floor(hmOf(R.startAt) / 60)).padStart(2, "0"); M.perSlots[slot] = now; }
       else if (DAILY[k]) { sheet[DAILY[k]] = { at: now, to: k === "xfer" ? T : Y }; if (!M.firstIn[k + Y]) M.firstIn[k + Y] = now; }
+      else if (k === "ledger") { const ym = (rq.kind === "ledger" ? rq : (rq.also || {}).ledger || {}).ym || addDay(T.slice(0, 8) + "01", -1).slice(0, 7); sheet["ledgerMis." + ym] = { at: now, rows: [{}] }; M.ledger = (M.ledger || 0) + 1; }
     });
   };
 
@@ -204,6 +205,9 @@ ok(rows.every(([, r]) => r.M.concurrent === 0), "실제: 읽는 중에 새 요�
 ok(rows.every(([, r]) => r.M.stuck.length === 0), "실제: 25분 넘게 갇힌 요청 0건 (못 하면 오류를 적어 폰이 풀림)" + (rows.some(([, r]) => r.M.stuck.length) ? "\n     " + rows.flatMap(([h, r]) => r.M.stuck.map((x) => h + "분 | " + x)).slice(0, 12).join("\n     ") : ""));
 ok(rows.every(([, r]) => r.orders.open === 0), "실제: 폰 전송이 답 없이 남은 일 0건 (저장 완료 또는 '직접 넣어 주세요')");
 ok(rows.every(([, r]) => Math.max(...Object.values(r.M.posts)) / DAYS < 200), "실제: 책상이 시트에 쓰는 횟수가 하루 200번 아래");
+// 비교수불부(월): 지난달 것이 들어오면 그 달엔 다시 안 읽음 (label-list auto.js 는 {PM} 을 안 풀어 날마다 읽으려 함 → 책상 planFor 가 막음)
+const PMS = new Set(Array.from({ length: DAYS }, (_, i) => addDay(addDay("2026-11-02", i).slice(0, 8) + "01", -1).slice(0, 7))).size;
+if (PLAN.some((j) => j.kind === "ledger")) ok(rows.every(([, r]) => (r.M.ledger || 0) <= PMS) && (B5.M.ledger || 0) >= 1, `실제: 비교수불부(월)는 달마다 한 번만 받음 (${DAYS}일 · ${PMS}달 · 간격별 ${rows.map(([, r]) => r.M.ledger || 0).join("·")}번)`);
 ok(B5.gross.onTime >= (DAYS - 1) * 0.8, `실제(5분): Gross 가 다음 날 정오 전에 들어온 날 ${pct(B5.gross.onTime, DAYS - 1)} (지금 GW Agent 실적은 36%)`);
 
 // ---- C) 같은 매장 사정에서 확장만 돌 때 (견줄 기준) ----

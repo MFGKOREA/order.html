@@ -210,6 +210,29 @@ test("실제(live): 당일 되풀이(12·16·20시)는 label-list 의 판단 그
   r = go2(at(day, "13:00"), { plan, fullAt: at(day, "13:00") }); assert.equal(posts(r, "salesPush").length, 0);
 });
 
+test("계획표 {PM}(지난달)을 한국 날짜로 풂 · 비교수불부엔 그 달을 실음 · 원본은 그대로", () => {
+  const plan = [{ id: "ledger-1", kind: "ledger", key: "ledgerMis.{PM}", label: "비교수불부(월) 지난달" }, { id: "recv-1", kind: "recv", key: "misRecvScan", freshDays: 2 }];
+  const p = D.planFor(plan, at("2026-12-01", "10:00"));
+  assert.equal(p[0].key, "ledgerMis.2026-11"); assert.deepEqual(p[0].args, { ym: "2026-11" }); assert.equal(p[1], plan[1]);
+  assert.equal(D.planFor(plan, at("2027-01-01", "00:30"))[0].key, "ledgerMis.2026-12"); // UTC 로는 아직 12/31 — 한국 날짜로 봄
+  assert.equal(D.planFor(plan, at("2026-03-31", "23:59"))[0].key, "ledgerMis.2026-02");
+  assert.equal(plan[0].key, "ledgerMis.{PM}"); assert.equal(plan[0].args, undefined);
+  assert.equal(D.planFor(undefined, 0), undefined);
+});
+
+test("실제(live): 비교수불부(월)는 지난달 것이 없을 때만 읽음 (label-list 계획표 그대로)", { skip: !LL }, () => {
+  const plan = JSON.parse(fs.readFileSync(path.join(LL, "gw-plan.json"), "utf8")), led = plan.find((j) => j.kind === "ledger");
+  if (!led) return; // 계획표에서 빠지면 볼 것 없음
+  const day = "2026-12-01", now = at(day, "10:39"), Y = "2026-11-30";
+  const full = { "master.order": { rows: Array.from({ length: 60 }, (_, i) => ({ code: String(900001 + i) })) }, forecast: {} };
+  for (let i = 1; i <= 40; i++) { const x = new Date(Date.parse(day + "T00:00:00Z") - i * 864e5).toISOString().slice(0, 10); full.forecast[x] = { fc: "1", act: "1" }; full["menuDay." + x] = { rows: [] }; }
+  for (const j of D.planFor(plan, now)) if (j.key && !j.everyMin && j.kind !== "ledger") full[j.key.split("{Y}").join(Y)] = { at: now, to: day };
+  const ask = (f) => { const r = D.decide({ now, cfg: { reads: "live" }, st: {}, light: {}, full: f, fullAt: now, plan }); return posts(r, "salesPush").map((b) => b.value); };
+  const want = ask(full);
+  assert.equal(want.length, 1); assert.equal(want[0].kind, "ledger"); assert.equal(want[0].ym, "2026-11");
+  assert.equal(ask(Object.assign({}, full, { "ledgerMis.2026-11": { at: now, rows: [{}] } })).length, 0, "지난달 것이 있으면 다시 안 읽음");
+});
+
 test("시작 코드 한 줄과 순서 글", () => {
   const s = D.snippet("https://mfgkorea.github.io/order.html/aside", "shadow", "read");
   assert.match(s, /aside\/starter\.js\?mode=shadow&t=/); assert.doesNotMatch(s, /job=order/);

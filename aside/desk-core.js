@@ -314,7 +314,7 @@
         else if (now - (input.fullFailAt || 0) < L.autoRetry) st.auto = Object.assign({}, A, { msg: "시트를 못 읽음 (인터넷 확인)", next: (input.fullFailAt || 0) + L.autoRetry });
         else if (!full || now - fullAt > MIN) { wantFull = true; st.auto = A; }
         else {
-          const r = lib.autoPlan(full, now, plan || [], { pc: true });
+          const r = lib.autoPlan(full, now, planFor(plan, now) || [], { pc: true });
           if (r.act === "request") {
             if ((A.n || 0) >= L.autoMax) st.auto = Object.assign({}, A, { msg: `오늘 ${A.n}번 요청했지만 다 못 받음 · 내일 다시`, next: now + L.autoIdle });
             else {
@@ -412,7 +412,20 @@
   // 어사이드가 [장부 다 봤음] 을 눌렀을 때
   function ledgerDone(stIn, now) { const st = clone(stIn); st.ledgerAt = now; st.ledgerShownAt = 0; return st; }
 
-  G.AsideDesk = { ledgerDone, decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, ROLES, DEF, VER, ymd, hmOf,
+  // 계획표(gw-plan.json)의 칸 이름에서 {PM}(지난달 YYYY-MM)을 풂 — label-list 클라우드 판단(order-src/auto/collect.py)과 같게
+  //  매장 PC 판단(gw-agent/auto.js)은 {Y}만 풀어 'ledgerMis.{PM}' 이 늘 없는 칸으로 보임 → 지난달 비교수불부가 있어도 날마다 다시 읽게 됨 (12.01 확인)
+  //  비교수불부(ledger)는 collect.py 처럼 args.ym 에 그 달을 실어 보냄. auto.js 가 고쳐지면 칸 이름에 {PM} 이 없어 그대로 지나감
+  function planFor(plan, now) {
+    if (!Array.isArray(plan)) return plan;
+    const T = ymd(now), PM = addDay(T.slice(0, 8) + "01", -1).slice(0, 7);
+    return plan.map((j) => {
+      if (!isObj(j)) return j;
+      const x = typeof j.key === "string" && j.key.indexOf("{PM}") >= 0 ? Object.assign({}, j, { key: j.key.split("{PM}").join(PM) }) : j;
+      return x.kind === "ledger" ? Object.assign({}, x, { args: Object.assign({}, x.args || {}, { ym: PM }) }) : x;
+    });
+  }
+
+  G.AsideDesk = { ledgerDone, planFor, decide, mergeCfg, clampCfg, shadowBundle, snippet, steps, stuck, ROLES, DEF, VER, ymd, hmOf,
     // 예전 이름 그대로 쓰는 곳을 위해 (mail-core.js 를 먼저 불러야 함)
     parseIssue: (...a) => M().parseIssue(...a), mailFor: (...a) => M().mailFor(...a), issueBody: (...a) => M().issueBody(...a), issueTitle: (...a) => M().issueTitle(...a), issueLink: (...a) => M().issueLink(...a), get REPO_URL() { return M().REPO_URL; } };
 })(typeof self !== "undefined" ? self : globalThis);
