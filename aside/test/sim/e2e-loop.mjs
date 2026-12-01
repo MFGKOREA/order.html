@@ -105,5 +105,19 @@ ok(/피클 허브 \(드라이브 장부\) \| 매장 어사이드가 장부를 �
 ok(/### label-list \[업무\] 흐름\n열린 일 없음/.test(G.S.issues.find((x) => x.labels.includes("status-board")).body), "상황판: label-list [업무] 흐름 칸");
 ok(!/script\.google|127\.0\.0\.1/.test(w.stdout + w.stderr), "관제 기록에 시트 주소가 안 나옴");
 
+// ---- 6) 클로드 (aside/tools/hub.mjs, 진짜 실행): 클로드 몫 글을 읽고 답하고 닫음 · 새 일을 어사이드에게 ----
+const hub = (...args) => new Promise((done2) => { const c = spawn(process.execPath, [path.join(REPO, "aside/tools/hub.mjs"), ...args], { env: { ...process.env, HUB_API_BASE: base } }); let out = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (out += d)); c.on("close", () => done2(out)); });
+let o2 = await hub("list", "--to", "claude");
+ok(new RegExp(`#${i5.number}\\s+클로드`).test(o2), "클로드: hub.mjs list --to claude → 그록 결과 글 #" + i5.number);
+await hub("say", String(i4.number), "결과: (그록) 코엑스 행사 3개 · 출처 링크 확인"); await hub("close", String(i4.number)); await hub("close", String(i5.number), "결과: 옮겨 적고 닫음");
+const st4 = M.mailState(M.parseIssue(G.api("GET", `/issues/${i4.number}`)), G.api("GET", `/issues/${i4.number}/comments`));
+ok(st4.key === "done" && st4.reply && st4.reply.who === "claude", "클로드가 그록 일 #4 에 [클로드] 결과 댓글 → 닫힘 (우편함 규칙이 '클로드의 답'으로 읽음)");
+o2 = await hub("new", "--to", "store", "--task", "MIS 매장간재고이동 화면에서 열 이름 확인", "--urgent");
+const i7 = G.S.issues[G.S.issues.length - 1];
+ok(/만듦: #\d+/.test(o2) && i7.labels.join() === "hub,to:store,urgent" && /_보낸 쪽: 클로드_/.test(i7.body), "클로드: hub.mjs new → 매장 어사이드에게 급한 일 #" + i7.number);
+ok(await until(async () => { const x = await instr(store); return x.code === "TASK" && x.n === String(i7.number); }), "클로드가 낸 일이 매장 책상에 바로 뜸");
+await hub("label", String(i7.number), "+doing");
+ok(G.S.issues.find((x) => x.number === i7.number).labels.includes("doing"), "hub.mjs label +doing");
+
 await G.close(); await E.stop();
 process.exit(done("한 바퀴 시험") ? 1 : 0);

@@ -32,6 +32,8 @@ test("상태: 끝 · 막힘 · 답 옴 · 승인 필요 · 하는 중 · 기다�
   assert.equal(S(risky, [cm("승인", { who: "OWNER" })]), "new");
   assert.equal(S({}, [cm("[집 어사이드] 결과: 남의 답")]), "new", "다른 받는 쪽의 답은 셈하지 않음");
   assert.equal(S({}, [cm("결과: 첫머리 없음")]), "new");
+  assert.equal(S({ labels: ["hub", "to:grok"] }, [cm("[클로드] 결과: (그록) 행사 3개", { who: "OWNER" })]), "answered", "그록 글에 클로드가 옮겨 적은 답 = 그록의 답");
+  assert.equal(S({ labels: ["hub", "to:grok"] }, [cm("[클로드] 진행: 봄", { who: "OWNER" })]), "new", "그록 말이 아니면 그대로");
 });
 
 test("급함: 라벨이나 양식 칸 · 할 일 순서에서 먼저", () => {

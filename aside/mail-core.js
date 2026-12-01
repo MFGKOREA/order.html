@@ -62,7 +62,9 @@
   function mailState(x, comments) {
     const cs = (Array.isArray(comments) ? comments : []).map((c) => Object.assign(readComment(c), { trusted: TRUST.test(String((c && c.author_association) || "")) })).sort((a, b) => a.at - b.at);
     const human = cs.filter((c) => !c.bot);
-    const mine = human.filter((c) => c.who && (c.who === x.to || !x.to)), reply = mine.length ? mine[mine.length - 1] : null;
+    // 그록은 GitHub 에 댓글을 못 달아 클로드가 옮겨 적음: 그록 글에 '[클로드] 결과: (그록) …' 은 그록의 답으로 봄
+    const relayed = (c) => x.to === "grok" && c.who === "claude" && /그록/.test(c.text);
+    const mine = human.filter((c) => c.who && (c.who === x.to || !x.to || relayed(c))), reply = mine.length ? mine[mine.length - 1] : null;
     const km = human.filter((c) => !c.who && c.trusted), lastKm = km.length ? km[km.length - 1] : null;
     const approved = human.some((c) => c.approve), markers = cs.filter((c) => c.bot).map((c) => (/<!--\s*(watch:[\w:-]+)\s*-->/.exec(c.raw || "") || [])[1]).filter(Boolean);
     const agentLast = reply && (!lastKm || reply.at > lastKm.at);

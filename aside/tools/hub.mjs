@@ -19,7 +19,11 @@ const argv = process.argv.slice(2), cmd = argv[0];
 const flag = (n) => { const i = argv.indexOf("--" + n); return i < 0 ? undefined : argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : true; };
 const pos = argv.slice(1).filter((a, i, all) => !a.startsWith("--") && !(i > 0 && all[i - 1].startsWith("--") && !["--all", "--risk", "--urgent"].includes(all[i - 1])));
 const die = (m) => { console.error(m); process.exit(2); };
+// 시험에서는 HUB_API_BASE(가짜 GitHub)로 — 이때는 gh 대신 바로 부름 (같은 REST 길)
+const BASE = process.env.HUB_API_BASE ? process.env.HUB_API_BASE.replace(/\/$/, "") : "";
+const viaHttp = (path, o) => { const out = execFileSync(process.execPath, ["-e", `fetch(${JSON.stringify(BASE + "/" + path)},{method:${JSON.stringify(o.method || "GET")},headers:{"Content-Type":"application/json","X-Test-As":"OWNER:MFGKOREA"},body:${o.body ? JSON.stringify(JSON.stringify(o.body)) : "undefined"}}).then(r=>r.text()).then(t=>process.stdout.write(t))`], { encoding: "utf8" }); return out.trim() ? JSON.parse(out) : null; };
 const gh = (path, o = {}) => {
+  if (BASE) return viaHttp(path, o);
   const args = ["api", "-X", o.method || "GET", path, "-H", "Accept: application/vnd.github+json"];
   if (o.body) args.push("--input", "-");
   try { const out = execFileSync("gh", args, { input: o.body ? JSON.stringify(o.body) : undefined, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }); return out.trim() ? JSON.parse(out) : null; }
@@ -56,7 +60,7 @@ if (cmd === "list") {
   const n = +pos[0] || die("번호를 알려 주세요");
   for (const t of pos.slice(1)) {
     if (t.startsWith("+")) gh(`repos/${REPO}/issues/${n}/labels`, { method: "POST", body: { labels: [t.slice(1)] } });
-    else if (t.startsWith("-")) { try { execFileSync("gh", ["api", "-X", "DELETE", `repos/${REPO}/issues/${n}/labels/${encodeURIComponent(t.slice(1))}`], { stdio: "ignore" }); } catch (e) {} }
+    else if (t.startsWith("-")) { try { if (BASE) viaHttp(`repos/${REPO}/issues/${n}/labels/${encodeURIComponent(t.slice(1))}`, { method: "DELETE" }); else execFileSync("gh", ["api", "-X", "DELETE", `repos/${REPO}/issues/${n}/labels/${encodeURIComponent(t.slice(1))}`], { stdio: "ignore" }); } catch (e) {} }
   }
   console.log(`라벨 고침: #${n} ${pos.slice(1).join(" ")}`);
 } else if (cmd === "link") {

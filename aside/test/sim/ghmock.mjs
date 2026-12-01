@@ -28,6 +28,13 @@ export function ghMock() {
       if (method === "PATCH") { if (body.state) { it.state = body.state; it.closed_at = body.state === "closed" ? now() : null; } if (body.body != null) it.body = body.body; if (body.labels) it.labels = body.labels; it.updated_at = now(); }
       return [200, view(it)];
     }
+    if ((m = /^\/issues\/(\d+)\/labels(?:\/(.+))?$/.exec(p))) {
+      const it = S.issues.find((x) => x.number === +m[1]); if (!it) return [404, { message: "Not Found" }];
+      if (method === "POST") (body.labels || []).forEach((l) => { if (!it.labels.includes(l)) it.labels.push(l); });
+      if (method === "DELETE") it.labels = it.labels.filter((l) => l !== decodeURIComponent(m[2] || ""));
+      it.updated_at = now(); return [200, it.labels.map((name) => ({ name }))];
+    }
+    if (method === "GET" && p === "/labels") return [200, ["hub", "to:store", "to:home", "to:grok", "to:claude", "doing", "blocked", "urgent"].map((name) => ({ name }))];
     if (method === "POST" && p === "/issues") {
       const it = { number: ++S.n, title: body.title, body: body.body || "", labels: (body.labels || []).slice(), state: "open", author_association: as.assoc, user: { login: as.login }, created_at: body.created_at || now(), updated_at: now(), closed_at: null };
       S.issues.push(it); return [201, view(it)];
