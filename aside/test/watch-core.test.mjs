@@ -61,6 +61,18 @@ test("상황판: 값 없이 있다/없다·시각·건수 · 지금 볼 것", ()
   assert.doesNotMatch(b.md, /5123456|987654|비밀메뉴|77/, "매출·수량·메뉴 이름이 안 새어 나감");
 });
 
+test("상황판: 지난달 비교수불부 — 마감 확인된 것만 ✅ · 5일 전엔 없어도 ⏳ · 품목·수량은 안 담음", () => {
+  const base = { forecast: {} };
+  const row = (now, full) => W.board(now, { full: Object.assign({}, base, full), issues: [] }).md.split("\n").find((l) => /지난달 비교수불부/.test(l)) || "";
+  assert.match(row(at("2026-12-02", "10:00"), {}), /\(2026-11\) \| ⏳ \| 없음/);
+  assert.match(row(at("2026-12-05", "10:00"), {}), /\(2026-11\) \| ❌/);
+  assert.match(row(at("2026-12-05", "10:00"), { "ledgerMis.2026-11": { at: at("2026-12-01", "20:58"), ok: true, rows: [{ code: "900001", name: "비밀품목", use: 4321 }] } }), /\| ✅ \| 12\.01 20:58/);
+  assert.match(row(at("2026-12-02", "10:00"), { "ledgerMis.2026-11": { at: at("2026-12-01", "20:58"), ok: false, rows: [{}] } }), /⚠️ 마감 전 값/);
+  assert.match(row(at("2027-01-01", "09:00"), {}), /\(2026-12\)/);
+  const md = W.board(at("2026-12-05", "10:00"), { full: { "ledgerMis.2026-11": { at: 1, ok: true, rows: [{ name: "비밀품목", use: 4321 }] } }, issues: [] }).md;
+  assert.doesNotMatch(md, /비밀품목|4321/);
+});
+
 test("상황판: 열린 일을 하나하나 (상태·급함·답 첫 줄) · 최근 끝난 일", () => {
   const M = globalThis.AsideMail, now = at("2026-12-01", "14:00");
   const mk = (n, o) => { const x = M.parseIssue(raw(n, o)); return Object.assign(x, { s: M.mailState(x, o.cs || []) }); };

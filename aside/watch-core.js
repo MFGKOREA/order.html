@@ -118,6 +118,10 @@
       const nw = d.nowSales || {}, todaySlots = [12, 16, 20].filter((h) => hm >= h * 60 + 30);
       fresh.push(["오늘 값 (12·16·20시)", todaySlots.length ? ok(nw.day === T && (nw.at || 0) >= atKst(T, todaySlots[todaySlots.length - 1] * 60)) : "⏳", nw.at ? mdhm(nw.at) : "없음"]);
       fresh.push(["마감 기록 (어제 daySnap)", ok(!!d["daySnap." + Y]), ""]);
+      // 지난달 비교수불부 (label-list 12.01 새 일 · MIS 조회만): 마감 확인(ok)된 것만 ✅ · 앱이 5일부터 씀 → 그 전엔 없어도 ⏳
+      const PM = addDay(T.slice(0, 8) + "01", -1).slice(0, 7), lm = d["ledgerMis." + PM];
+      fresh.push([`지난달 비교수불부 (${PM})`, lm ? (lm.ok ? "✅" : "⚠️ 마감 전 값") : +T.slice(8) < 5 ? "⏳" : "❌", lm && lm.at ? mdhm(lm.at) : "없음"]);
+      if (!lm && +T.slice(8) >= 5) note.push(`지난달(${PM}) 비교수불부가 아직 없음 — 5일부터 앱이 씀`);
       if (hm >= 12 * 60 && !d["menuDay." + Y]) warn.push("어제 메뉴 판매가 정오가 지나도 없음");
       if (todaySlots.length && !(nw.day === T && (nw.at || 0) >= atKst(T, todaySlots[todaySlots.length - 1] * 60))) note.push(`오늘 값(${todaySlots.map((h) => h + "시").join("·")})이 안 들어옴 — 마지막 ${nw.at ? mdhm(nw.at) : "없음"}`);
       if (!d["daySnap." + Y]) { const ds = Object.keys(d).filter((k) => /^daySnap\./.test(k)).sort(); note.push(`어제 마감 기록 없음 — 마지막 ${ds.length ? ds[ds.length - 1].slice(-5).replace("-", ".") : "없음"}`); }
