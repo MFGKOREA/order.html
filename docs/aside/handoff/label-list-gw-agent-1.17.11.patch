@@ -1,0 +1,183 @@
+From 1f5946c95f0e13dad3c5c85e6239bea5453ec316 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 1 Dec 2026 15:31:29 +0000
+Subject: [PATCH] =?UTF-8?q?GW=20Agent=201.17.11:=20HR=20=EC=9D=BD=EA=B8=B0?=
+ =?UTF-8?q?=EB=A5=BC=204=EC=8B=9C=EA=B0=84=EB=A7=88=EB=8B=A4(08=C2=B712?=
+ =?UTF-8?q?=C2=B716=C2=B720=EC=8B=9C=20:05)=EB=A1=9C,=20=EB=B9=84=EA=B5=90?=
+ =?UTF-8?q?=EC=88=98=EB=B6=88=EB=B6=80=EB=8A=94=20=EC=A7=80=EB=82=9C?=
+ =?UTF-8?q?=EB=8B=AC=20=EA=B2=83=EC=9D=B4=20=EC=9E=88=EC=9C=BC=EB=A9=B4=20?=
+ =?UTF-8?q?=EB=8B=A4=EC=8B=9C=20=EC=95=88=20=EC=9D=BD=EC=9D=8C?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- 12/2 KM "GW 에이전트는 4시간마다 수집 조건으로 하자 · 너무 자주 뜬다". 매장 PC는 아직 1.17.7이라 HR을 15분마다(하루 56번) 읽고 있었음(최소 버전이 1.17.7이라 새 zip 안내도 안 떴음).
+- HR: 정한 시각 :05~:29에만 읽고, 놓치면 다음 차례로. 예전의 '밀린 차례 따라잡기'는 4시간 차례에선 발주 시간대(14:20)에도 뜨게 해서 뺌. 시험 hr-due.test.mjs 7개.
+- auto.js: 계획 칸 ledgerMis.{PM}을 풀고 그 달(ym)을 실음 — collect.py와 같게. 안 풀어 지난달 것이 있어도 날마다 다시 읽었음. auto.test.mjs에 L1~L3, Z에 ledger 종류.
+- gw-ver.json 최소 버전 1.17.11 → 매장 PC 확장이 gwDiag에 '새 zip 덮어쓰기'를 남김.
+- gw-agent.zip은 이 패치에 넣지 않음: 적용한 쪽에서 cd gw-agent && zip -r -X ../gw-agent.zip . 로 다시 만듦.
+
+Claude-Session: https://claude.ai/code/session_016p3eSGU374N7LH4i4FguJZ
+---
+ gw-agent/auto.js                  |  6 ++++--
+ gw-agent/bg.js                    |  9 ++++----
+ gw-agent/manifest.json            |  2 +-
+ gw-ver.json                       |  4 ++--
+ order-src/AGENT.md                |  2 +-
+ order-src/test/gw/auto.test.mjs   |  7 +++++-
+ order-src/test/gw/hr-due.test.mjs | 36 +++++++++++++++++++++++++++++++
+ 7 files changed, 55 insertions(+), 11 deletions(-)
+ create mode 100644 order-src/test/gw/hr-due.test.mjs
+
+diff --git a/gw-agent/auto.js b/gw-agent/auto.js
+index db2e788..82f15eb 100644
+--- a/gw-agent/auto.js
++++ b/gw-agent/auto.js
+@@ -25,9 +25,11 @@
+     const tried = (k) => { const p = partOf(k); return !!(p && p.status === "done" && (p.doneAt || 0) > t5 && (rngOf(k).to || "") >= Y); };
+     const triedAny = (k) => { const p = partOf(k); return !!(p && /done|error/.test(p.status || "") && (p.doneAt || 0) > t5); };
+     // 계획에 있는 일: 결과 칸(key)이 아직 없고 오늘 안 해 본 것 (하루 한 번만 해 봄)
+-    const jobDue = (j) => { const have = d[String(j.key).replace("{Y}", Y)]; if (!have) return true; if (j.freshDays) { const at = have.to ? Date.parse(have.to + "T00:00:00Z") : have.at || 0; return now - at > j.freshDays * DAY; } return false; }; // 키가 없거나(처음) freshDays보다 오래됐으면 다시
++    const PM = addDay(T.slice(0, 8) + "01", -1).slice(0, 7); // 지난달 (비교수불부 ledgerMis.{PM}) — collect.py 와 같게 풂 (12/2: 안 풀어 날마다 다시 읽었음)
++    const jobDue = (j) => { const have = d[String(j.key).replace("{Y}", Y).replace("{PM}", PM)]; if (!have) return true; if (j.freshDays) { const at = have.to ? Date.parse(have.to + "T00:00:00Z") : have.at || 0; return now - at > j.freshDays * DAY; } return false; }; // 키가 없거나(처음) freshDays보다 오래됐으면 다시
+     const jobs = (Array.isArray(plan) ? plan : []).filter((j) => j && /^[a-z]{2,12}$/.test(j.kind || "") && !/^(gross|menu|now)$/.test(j.kind) && j.key && jobDue(j) && !triedAny(j.kind))
+-      .filter((j, i, a) => a.findIndex((x) => x.kind === j.kind) === i);
++      .filter((j, i, a) => a.findIndex((x) => x.kind === j.kind) === i)
++      .map((j) => (j.kind === "ledger" ? Object.assign({}, j, { args: Object.assign({}, j.args || {}, { ym: PM }) }) : j));
+     const wantG = missG.length > 0 && !tried("gross"), wantM = missM.length > 0 && !tried("menu");
+     if (!wantG && !wantM && !jobs.length) return { act: "none", why: missG.length || missM.length ? "오늘 이미 받아 봄 (남은 빈 날은 휴무이거나 MIS에 없음)" : "최신" };
+     const skip = (why) => ({ act: "skip", why });
+diff --git a/gw-agent/bg.js b/gw-agent/bg.js
+index e96c7ae..f73a181 100644
+--- a/gw-agent/bg.js
++++ b/gw-agent/bg.js
+@@ -5,7 +5,7 @@
+ //   창 열고 읽는 길은 폰 버튼과 같은 salesPush 그대로. 발주 시간대(12:30~14:45)와 밤에는 창을 띄우지 않고, 매출·발주 요청이 도는 중이면 양보
+ // 배경 (1.10.1 — 11/16 #18: 매출 자동 창이 닫히거나 창을 못 열면 발주와 같게 salesPush에 "멈춤"을 적음 → 폰이 영원히 "받는 중"에 갇히지 않음)
+ // 배경 (1.10.0 — 11/14 KM: 플젝 HR 출퇴근·스케줄 변경 신청을 매장 PC가 읽어 시트(hrStatus)에 남김 → 아래 "플젝 HR 덤프")
+-//          영업시간(08:30~22:30)에 15분마다(:05·:20·:35·:50) 사람이 쓰는 창 뒤 탭 하나로 조용히 읽고 닫음. 감시 시각(09:10·12:00·13:00·16:10·17:10·18:10·20:10·22:10) 직전 값이 남음
++//          4시간마다(08·12·16·20시 :05 — 1.17.11, 12/2 KM "너무 자주 뜬다") 사람이 쓰는 창 뒤 탭 하나로 조용히 읽고 닫음. 감시 시각(09:10·12:00·13:00·16:10·17:10·18:10·20:10·22:10) 직전 값이 남음
+ // 배경 (1.8.0 — 11/13 KM "크롬이 켜져 있으면 상시 연동": 폰에서 누르지 않아도 PC가 스스로 어제 매출·메뉴 판매와 계획(gw-plan.json)에 있는 것을 받아 옴 → 아래 "상시 수집")
+ //  1.8.0 원칙: 비밀번호를 다루는 이 확장은 얇게 두고 다시 깔 일을 없앰. 무엇을 받을지(gw-plan.json)와 어떻게 읽을지(mis-sales.js)는 GitHub Pages에서 받아 와 스스로 늘어남
+ // (1.7.3 — 11/12: 매출 요청은 6시간까지 받고, 새 매출 요청이 오면 옛 창을 바로 닫고, 오류를 적을 때 다른 칸을 안 지움 / 1.7.2 — 11/12: 자동 창을 최소화하지 않고 작은 창으로 맨 위에. 아래에 깔리면 크롬이 느리게 돌려 멈췄음 / 1.7.1, 11/11 — 1.7.0이 "MIS 새 탭을 자동 탭으로"에서 6분 멈추던 문제)
+@@ -431,15 +431,16 @@ async function tickOnce(why) {
+ //  hr.js(hr.pljec.cloud에 들어가는 스크립트)가 읽어서 보내 주면 시트 kv의 hrStatus에 적고 탭을 닫는다.
+ //  사람이 쓰는 창 뒤에 탭 하나를 열어 조용히 읽는다(창을 띄우지 않음). 발주·매출 자동 창이 도는 중이면 양보.
+ const HR_URL = "https://hr.pljec.cloud/";
+-const HR = { mins: [5], from: 9 * 60, to: 22 * 60 + 30, gap: 50 * 60e3, late: 70 * 60e3, // 1.17.8 (11/20 KM "매장 크롬 너무 자주 띄우지 말자"): 15분마다 → 1시간에 한 번(:05)
++const HR = { hours: [8, 12, 16, 20], mins: [5], within: 30, from: 8 * 60, to: 22 * 60 + 30, gap: 230 * 60e3, // 1.17.11 (12/2 KM "GW 에이전트는 4시간마다 수집 · 너무 자주 뜬다"): 1시간마다 → 4시간마다 08·12·16·20시 :05 (당일 읽기 12·16·20시와 같은 차례). 1.17.8(11/20): 15분 → 1시간
+   budget: 4 * 60e3, errGap: 15 * 60e3, loginGap: 60 * 60e3 };
+ function hrDue(now, st) {
+   const d = new Date(now), hm = d.getHours() * 60 + d.getMinutes();
+   if (hm < HR.from || hm > HR.to) return false; // 영업시간 밖에는 쉼
+   if (st.fg && now - (st.at || 0) >= 60e3) return true; // 숨은 탭에서 화면이 안 그려졌을 때: 1분 뒤 화면에 보이게 한 번
+   if (now - (st.at || 0) < HR.gap) return false;
+-  if (HR.mins.indexOf(d.getMinutes()) >= 0) return true; // 매시 :05
+-  return now - (st.at || 0) > HR.late; // 밀린 차례는 18분이 지나면 따라잡음
++  // 정한 시각(08·12·16·20시) :05~:29 에만. 그 사이 바빴으면(다른 창이 도는 중 등) 비는 대로 — 차례를 놓치면 다음 차례(4시간 뒤)로
++  //  (1.17.10까지의 '밀린 차례 따라잡기'는 4시간 차례에선 아무 때나 뜨게 해서 뺌: PC를 10:00에 켜면 14:20 발주 시간대에 뜸)
++  return HR.hours.indexOf(d.getHours()) >= 0 && d.getMinutes() >= HR.mins[0] && d.getMinutes() < HR.within;
+ }
+ async function hrWindowId() { // 사람이 보는 보통 창에 뒤 탭으로 (최소화된 창이면 다른 창)
+   try { const w = await chrome.windows.getLastFocused({ populate: false }); if (w && w.id != null && w.state === "normal") return w.id; } catch (e) {}
+diff --git a/gw-agent/manifest.json b/gw-agent/manifest.json
+index 890dc4b..7e5a96b 100644
+--- a/gw-agent/manifest.json
++++ b/gw-agent/manifest.json
+@@ -1,7 +1,7 @@
+ {
+   "manifest_version": 3,
+   "name": "GW Agent",
+-  "version": "1.17.10",
++  "version": "1.17.11",
+   "description": "매장 PC에서 GW·MIS·플젝 HR 일을 대신합니다: 폰 발주앱의 GW 전송을 MIS 주문등록에 넣고, 어제 매출·메뉴 판매·시간대별 매출·Set판매현황과 플젝 HR 출퇴근·스케줄 변경 신청을 스스로 읽어 옵니다. 당일 Gross·오늘 Set판매현황·오늘 메뉴별 판매는 매시간 한 번 더 읽고, 저녁 21:20에 그날 마지막 값을 한 덩어리로 남깁니다. MFG HR Board의 [HR 전송]을 받아 플젝 HR 주간스케쥴(시간)에 엑셀로 올리고 저장·공지·확정합니다. 필요할 때만 창 하나를 열어 로그인부터 끝까지 하고 닫습니다.",
+   "permissions": [
+     "storage",
+diff --git a/gw-ver.json b/gw-ver.json
+index 90b288c..3daf8dc 100644
+--- a/gw-ver.json
++++ b/gw-ver.json
+@@ -1,5 +1,5 @@
+ {
+-  "minVer": "1.17.7",
+-  "at": "2026-11-18",
++  "minVer": "1.17.11",
++  "at": "2026-12-02",
+   "note": "매장 PC의 GW Agent 확장이 이 버전보다 낮으면 확장이 스스로 진단해 gwDiag에 '새 zip 덮어쓰기' 한 줄을 남깁니다. gw-plan.json에 새 되풀이 종류(menuToday 등)를 더할 때 함께 올립니다."
+ }
+diff --git a/order-src/AGENT.md b/order-src/AGENT.md
+index 595d93d..5916132 100644
+--- a/order-src/AGENT.md
++++ b/order-src/AGENT.md
+@@ -22,7 +22,7 @@
+ | 언제 | 무엇 | 쓰는 것 |
+ |---|---|---|
+ | 크롬이 켜져 있는 동안 | 상시 수집: 매장 PC 확장(GW Agent 1.8.0부터)이 30분마다 스스로 빈 자료와 계획(`gw-plan.json`)을 받아 옴 | `gw-agent/auto.js`, `mis-sales.js` |
+-| 영업시간 08:30~22:30 · 15분마다(:05·:20·:35·:50) | 플젝 HR 출퇴근·스케줄 변경 신청을 PC가 읽어 시트 `hrStatus`에 (1.10.0부터). 감시 시각(09:10·12:00·13:00·16:10·17:10·18:10·20:10·22:10) 직전 값이 남음 | `gw-agent/bg.js`, `gw-agent/hr.js` |
++| 4시간마다 08:05·12:05·16:05·20:05 (1.17.11, 12/2 KM "너무 자주 뜬다" — 전엔 15분 → 1시간) | 플젝 HR 출퇴근·스케줄 변경 신청을 PC가 읽어 시트 `hrStatus`에 (1.10.0부터). 감시 시각(09:10·12:00·13:00·16:10·17:10·18:10·20:10·22:10) 직전 값이 남음 | `gw-agent/bg.js`, `gw-agent/hr.js` |
+ | 영업시간 08:30~23:00 · 매시간 :40 | 당일 되풀이: 오늘 지금까지 Gross를 `nowSales`에, 오늘 Set판매현황을 `setNow`에 (1.11.0부터, 같은 창에서 이어서). 발주 시간대(12:30~14:45)·밤에는 창을 안 띄우고, 다른 요청이 도는 중이면 양보. 무엇을 얼마나 자주는 `gw-plan.json`의 kind `now`·`setsToday` | `gw-agent/bg.js`, `gw-agent/periodic.js`, `mis-sales.js` |
+ | 매일 10:23 · 15:23 | 자동 수집(뒷받침): PC가 못 받은 것이 있으면 요청(지난달 비교수불부 포함, 몇 초 만에 탭·창이 닫혀 멈추면 90초 뒤 한 번 다시) → 채점 → 학습 기록 한 줄 | `auto/collect.py`, `auto/learn.mjs --log` |
+ | 매일 10:23 차례 끝 | 행사 달력(12/1 KM "상황판은 네가 스스로 수집"): 매드포갈릭 공식 이벤트 목록 → `promoEv`(매일), 나이스 학사일정(3km 안 학교 졸업식·입학식, 키 없이 5줄씩 나눠 읽음) → `schoolEv`(매주, 4분) | `auto/calendar.py` |
+diff --git a/order-src/test/gw/auto.test.mjs b/order-src/test/gw/auto.test.mjs
+index 82bebc6..06832e2 100644
+--- a/order-src/test/gw/auto.test.mjs
++++ b/order-src/test/gw/auto.test.mjs
+@@ -54,7 +54,12 @@ t("F3 hourShare 8일 전 → 다시", P(base(N, { scout: true, hourShare: { to:
+ const OPLAN = [{ id: "o", kind: "orders", key: "misOrderScan", freshDays: 2 }];
+ t("F4 주문현황 어제까지 읽음 → 안 함", P(base(N, { scout: true, misOrderScan: { at: 1, to: Y } }), N, {}, OPLAN), (r) => r.act === "none");
+ t("F5 주문현황 그제까지만 → 오늘 다시 (어제 날짜 없이 보내면 PC가 어제로)", P(base(N, { scout: true, misOrderScan: { at: 1, to: addDay(Y, -1) } }), N, {}, OPLAN), (r, q) => r.act === "request" && q.kind === "orders" && !q.to);
++// 비교수불부(월) ledgerMis.{PM}: 지난달 것이 있으면 다시 안 읽음 (12/2: auto.js가 {PM}을 안 풀어 날마다 다시 읽었음 — collect.py와 같게)
++const LPLAN = [{ id: "ledger-1", kind: "ledger", key: "ledgerMis.{PM}", label: "비교수불부(월) 지난달" }], NL = ms("2026-12-02T10:23");
++t("L1 지난달 비교수불부가 없으면 요청 · 그 달(ym)을 실음", P(base(NL), NL, { pc: true }, LPLAN), (r, q) => r.act === "request" && q.kind === "ledger" && q.ym === "2026-11");
++t("L2 지난달 것이 있으면 다시 안 읽음", P(base(NL, { "ledgerMis.2026-11": { at: 1, ok: true, rows: [{}] } }), NL, { pc: true }, LPLAN), (r) => r.act === "none");
++t("L3 새해 첫날(한국 날짜)엔 12월 것을 봄", P(base(ms("2027-01-01T10:23")), ms("2027-01-01T10:23"), { pc: true }, LPLAN), (r, q) => r.act === "request" && q.ym === "2026-12");
+ // 실제 gw-plan.json 검사: 배열이고, 각 항목이 알려진 kind·key를 가짐 (mis-sales.js RUN에 있는 종류만)
+ // 실제 gw-plan.json 검사: 배열이고, 각 항목이 알려진 kind·key를 가짐 (mis-sales.js RUN 종류 + 당일 되풀이 kind now·setsToday·menuToday — periodic.test.mjs가 봄)
+-t("Z 실제 gw-plan.json 모양", { act: Array.isArray(SHIPPED) && SHIPPED.every((j) => j && /^(scout|hour|orders|recv|xfer|sets|now|setsToday|menuToday|daily|pl|catalog)$/.test(j.kind) && j.key) ? "none" : "bad", why: "" }, (r) => r.act === "none");
++t("Z 실제 gw-plan.json 모양", { act: Array.isArray(SHIPPED) && SHIPPED.every((j) => j && /^(scout|hour|orders|recv|xfer|sets|ledger|now|setsToday|menuToday|daily|pl|catalog)$/.test(j.kind) && j.key) ? "none" : "bad", why: "" }, (r) => r.act === "none");
+ console.log(`${pass}/${n} 통과`); process.exit(pass === n ? 0 : 1);
+diff --git a/order-src/test/gw/hr-due.test.mjs b/order-src/test/gw/hr-due.test.mjs
+new file mode 100644
+index 0000000..d24471c
+--- /dev/null
++++ b/order-src/test/gw/hr-due.test.mjs
+@@ -0,0 +1,36 @@
++// 플젝 HR 읽기 차례(gw-agent/bg.js의 HR·hrDue) 시험: 확장 코드에서 그 부분만 떼어 하루를 30초씩 돌려 봄 (시트·HR에 닿지 않음)
++// 12/2 KM "GW 에이전트는 4시간마다 수집 · 너무 자주 뜬다" → 1.17.11: 08·12·16·20시 :05, 두 번 사이 3시간 50분 넘게
++// 사용: node order-src/test/gw/hr-due.test.mjs
++process.env.TZ = "Asia/Seoul"; // 매장 PC 시계
++import fs from "fs";
++import path from "path";
++import vm from "vm";
++import { fileURLToPath } from "url";
++const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
++const src = fs.readFileSync(REPO + "/gw-agent/bg.js", "utf8");
++const hrConst = /const HR = \{[\s\S]*?\};/.exec(src)[0], hrFn = /function hrDue\([\s\S]*?\n\}/.exec(src)[0];
++const ctx = {}; vm.createContext(ctx); vm.runInContext(hrConst.replace("const HR", "var HR") + "\n" + hrFn + "\nthis.hrDue = hrDue; this.HR = HR;", ctx);
++const ms = (s) => Date.parse(s + ":00+09:00"), hm = (t) => new Date(t + 9 * 3600e3).toISOString().slice(11, 16);
++let pass = 0, n = 0;
++const t = (name, ok, more) => { n++; if (ok) pass++; console.log((ok ? "통과  " : "실패  ") + name + (more ? " · " + more : "")); };
++// 하루 돌리기: on~off 사이 30초마다 확인, 차례가 오면 읽음(st.at = 그 때)
++function day(d, { lastAt, on = "06:00", off = "23:30", busy } = {}) {
++  const runs = []; let st = { at: lastAt == null ? ms(d + "T20:05") - 864e5 : lastAt };
++  for (let t0 = ms(d + "T" + on); t0 <= ms(d + "T" + off); t0 += 30e3) { if (busy && hm(t0) >= busy[0] && hm(t0) < busy[1]) continue; if (ctx.hrDue(t0, st)) { runs.push(t0); st = { at: t0, fg: 0 }; } }
++  return runs;
++}
++const gaps = (rs) => rs.slice(1).map((x, i) => (x - rs[i]) / 60e3);
++let r = day("2026-12-02");
++t("보통 날: 08:05 · 12:05 · 16:05 · 20:05 네 번", r.map(hm).join(" ") === "08:05 12:05 16:05 20:05", r.map(hm).join(" "));
++r = day("2026-12-02", { on: "10:00" });
++t("PC를 10:00에 켬: 다음 차례(12:05)부터 — 아무 때나 따라잡지 않음", r.map(hm).join(" ") === "12:05 16:05 20:05", r.map(hm).join(" "));
++r = day("2026-12-02", { busy: ["12:05", "12:11"] });
++t("12:05~12:10 다른 창이 도는 중: 비는 12:11에 읽음", r.map(hm).join(" ") === "08:05 12:11 16:05 20:05", r.map(hm).join(" "));
++r = day("2026-12-02", { busy: ["16:00", "16:40"] });
++t("16시 차례 내내 바쁨: 건너뛰고 20:05 (발주 시간대·밤에 따라잡지 않음)", r.map(hm).join(" ") === "08:05 12:05 20:05", r.map(hm).join(" "));
++const week = []; let last = ms("2026-11-30T20:05") - 864e5;
++for (const d of ["2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06"]) { const x = day(d, { lastAt: last }); week.push(...x); if (x.length) last = x[x.length - 1]; }
++t("한 주: 하루 4번까지 · 두 번 사이 3시간 50분 넘게", week.length <= 28 && gaps(week).every((g) => g >= 230), `${week.length}번 · 가장 짧은 사이 ${Math.min(...gaps(week))}분`);
++t("밤(22:30 뒤 · 08:00 전)에는 안 읽음", !week.some((x) => { const h = hm(x); return h > "22:30" || h < "08:00"; }));
++t("발주 시간대(12:30~14:45)에는 새로 안 읽음", !week.some((x) => { const h = hm(x); return h >= "12:30" && h <= "14:45"; }));
++console.log(`${pass}/${n} 통과`); process.exit(pass === n ? 0 : 1);
+-- 
+2.43.0
+
