@@ -1,0 +1,31 @@
+# 관제: 1시간마다 시트(읽기만)·우편함을 보고 상황판 글을 고치고, 늦은 일에 알림 댓글을 한 번 남김
+#  코드: aside/watch-core.js · aside/tools/watch.mjs · 설명: docs/program/README.md
+#  시트에는 쓰지 않음. 상황판에는 있다/없다·시각·건수만 (공개 저장소)
+name: hub-watch
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  issues:
+    types: [opened, closed, reopened, labeled, unlabeled]
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: hub-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 상황판 · 늦은 일 알림
+        run: node aside/tools/watch.mjs --write
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

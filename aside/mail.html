@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#12161b" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="우편함">
+<title>우편함</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#16202a; --sub:#5b6875; --line:#dde2e8; --soft:#eef2f6; --go:#0b6bcb; --go-ink:#fff; --ok:#11734b; --warn:#9a5b00; --warn-bg:#fff4e0; --bad:#b3261e; --pick:#e8f1fc; --radius:14px; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#12161b; --card:#1b2129; --ink:#e8edf2; --sub:#9aa7b4; --line:#2c3541; --soft:#232b35; --go:#6fb1ff; --go-ink:#0b1420; --ok:#5fd0a0; --warn:#f0b35a; --warn-bg:#2e2416; --bad:#ff8a80; --pick:#1d2d44; } }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  button, input, textarea { font:inherit; color:inherit; }
+  :focus-visible { outline:3px solid var(--go); outline-offset:2px; }
+  header { position:sticky; top:0; z-index:5; background:var(--bg); padding:calc(10px + env(safe-area-inset-top)) 16px 8px; border-bottom:1px solid var(--line); }
+  .top { max-width:640px; margin:0 auto; display:flex; align-items:center; gap:10px; }
+  h1 { font-size:20px; margin:0; flex:1; }
+  .tabs { max-width:640px; margin:10px auto 0; display:grid; grid-template-columns:1fr 1fr; background:var(--soft); border-radius:12px; padding:4px; }
+  .tabs button { min-height:40px; border:0; border-radius:9px; background:transparent; font-weight:700; color:var(--sub); cursor:pointer; }
+  .tabs button[aria-selected="true"] { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  main { max-width:640px; margin:0 auto; padding:14px 16px calc(120px + env(safe-area-inset-bottom)); }
+  section[hidden] { display:none; }
+  h2 { font-size:15px; margin:18px 0 8px; color:var(--sub); font-weight:700; }
+  h2:first-child { margin-top:4px; }
+  .who { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .who button { position:relative; text-align:left; min-height:64px; padding:10px 12px; border-radius:var(--radius); border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  .who b { display:block; font-size:16px; }
+  .who span { display:block; font-size:12.5px; color:var(--sub); line-height:1.35; margin-top:2px; }
+  .who button[aria-pressed="true"] { border:2px solid var(--go); background:var(--pick); padding:9px 11px; }
+  .who i { position:absolute; top:8px; right:8px; font-style:normal; font-size:11px; font-weight:800; color:var(--go); background:var(--pick); padding:1px 7px; border-radius:99px; }
+  .chips { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar { display:none; }
+  .chips button { flex:none; min-height:36px; padding:6px 12px; border-radius:99px; border:1px solid var(--line); background:var(--card); cursor:pointer; white-space:nowrap; }
+  .chips button[aria-pressed="true"] { border-color:var(--go); background:var(--pick); font-weight:700; }
+  label.f { display:block; font-weight:700; margin:14px 0 6px; }
+  label.f small { font-weight:400; color:var(--sub); }
+  textarea, input[type=text] { width:100%; padding:11px 12px; border-radius:12px; border:1px solid var(--line); background:var(--card); }
+  textarea { min-height:96px; resize:vertical; }
+  .toggles { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:14px; }
+  .toggles button { min-height:48px; border-radius:12px; border:1px solid var(--line); background:var(--card); cursor:pointer; font-weight:700; text-align:left; padding:8px 12px; }
+  .toggles button small { display:block; font-weight:400; font-size:12px; color:var(--sub); }
+  .toggles button[aria-pressed="true"] { border:2px solid var(--warn); background:var(--warn-bg); padding:7px 11px; }
+  .warn { margin-top:12px; padding:10px 12px; border-radius:12px; background:var(--warn-bg); color:var(--ink); border:1px solid var(--warn); font-size:14px; }
+  .warn b { color:var(--warn); }
+  .warn ul { margin:4px 0 0; padding-left:18px; }
+  .preview { margin-top:14px; padding:12px; border-radius:var(--radius); background:var(--card); border:1px dashed var(--line); font-size:14px; }
+  .preview .t { font-weight:800; font-size:15px; overflow-wrap:anywhere; }
+  .preview .m { color:var(--sub); margin-top:2px; }
+  .bar { position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--bg); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
+  .bar .in { max-width:640px; margin:0 auto; display:flex; gap:8px; align-items:center; }
+  .go { flex:1; display:flex; align-items:center; justify-content:center; min-height:50px; border-radius:14px; background:var(--go); color:var(--go-ink); font-weight:800; text-decoration:none; font-size:17px; }
+  .go[aria-disabled="true"] { background:var(--soft); color:var(--sub); pointer-events:none; }
+  .sq { min-width:50px; min-height:50px; border-radius:14px; border:1px solid var(--line); background:var(--card); cursor:pointer; font-size:13px; font-weight:700; }
+  .hint { max-width:640px; margin:6px auto 0; font-size:13px; color:var(--sub); text-align:center; min-height:1em; }
+  .hint b { color:var(--ink); }
+  .sum { display:flex; flex-wrap:wrap; gap:6px; }
+  .sum span { font-size:13px; padding:4px 10px; border-radius:99px; background:var(--card); border:1px solid var(--line); }
+  .card { display:block; text-decoration:none; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); padding:12px 14px; margin-top:10px; }
+  .card:active { background:var(--soft); }
+  .card .r1 { display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:13px; }
+  .st { font-weight:800; padding:2px 8px; border-radius:99px; background:var(--soft); }
+  .st[data-k="blocked"], .st[data-k="ok"] { background:var(--warn-bg); color:var(--warn); }
+  .st[data-k="answered"] { background:var(--pick); color:var(--go); }
+  .st[data-k="done"] { color:var(--ok); }
+  .card .to { color:var(--sub); }
+  .card .tt { font-weight:700; margin-top:6px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .card .mt { font-size:12.5px; color:var(--sub); margin-top:4px; }
+  .card .rp { font-size:14px; margin-top:8px; padding:8px 10px; border-radius:10px; background:var(--soft); overflow-wrap:anywhere; }
+  .card .rp b { font-weight:700; }
+  .card .ask { font-size:13.5px; margin-top:8px; color:var(--warn); font-weight:700; }
+  .empty, .err { text-align:center; color:var(--sub); padding:28px 8px; }
+  .err button, .empty button { margin-top:10px; min-height:40px; padding:6px 14px; border-radius:10px; border:1px solid var(--line); background:var(--card); cursor:pointer; }
+  .foot { margin-top:18px; font-size:13px; color:var(--sub); text-align:center; }
+  .foot a { color:var(--go); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<header>
+  <div class="top"><h1>📮 우편함</h1><button class="sq" id="refresh" type="button" aria-label="다시 불러오기" hidden>↻</button></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tSend" aria-controls="send" aria-selected="true" type="button">보내기</button>
+    <button role="tab" id="tView" aria-controls="view" aria-selected="false" type="button">보기 <span id="openN"></span></button>
+  </div>
+</header>
+
+<main>
+  <!-- 보내기 -->
+  <section id="send" role="tabpanel" aria-labelledby="tSend">
+    <h2>누구에게</h2>
+    <div class="who" id="who"></div>
+
+    <h2>자주 쓰는 일</h2>
+    <div class="chips" id="presets"></div>
+
+    <label class="f" for="task">할 일 <small>(동사로 · 주소·화면 이름까지)</small></label>
+    <textarea id="task" placeholder="수원컨벤션센터 누리집에서 12월 행사 일정을 찾아 표로 정리한다" enterkeyhint="next"></textarea>
+    <label class="f" for="done">끝 기준 <small>(무엇이 보이면 끝)</small></label>
+    <input type="text" id="done" placeholder="날짜 · 행사 이름 · 예상 인원 표, 출처 링크" enterkeyhint="next">
+    <label class="f" for="report">보고 모양</label>
+    <input type="text" id="report" placeholder="결과 3줄 (이 글에 댓글)" enterkeyhint="done">
+
+    <div class="toggles">
+      <button type="button" id="urgent" aria-pressed="false">⚡ 급함<small>먼저 하고, 늦으면 빨리 알림</small></button>
+      <button type="button" id="risk" aria-pressed="false">🔒 되돌릴 수 없는 단계<small>저장·전송·결제·삭제·배포</small></button>
+    </div>
+
+    <div class="warn" id="warn" hidden role="status"></div>
+
+    <div class="preview" aria-live="polite">
+      <div class="m">이렇게 올라가요</div>
+      <div class="t" id="pvTitle">—</div>
+      <div class="m" id="pvMeta"></div>
+    </div>
+    <div class="foot">공개 저장소예요. 매장 숫자 · 사람 이름 · 비밀번호는 쓰지 마세요. <button type="button" id="clear" class="sq" style="min-height:32px;min-width:auto;padding:0 10px;margin-left:6px">새로 쓰기</button></div>
+  </section>
+
+  <!-- 보기 -->
+  <section id="view" role="tabpanel" aria-labelledby="tView" hidden>
+    <div class="sum" id="sum"></div>
+    <h2>받는 쪽</h2>
+    <div class="chips" id="filters"></div>
+    <div id="list" aria-live="polite"></div>
+    <div class="foot"><a id="boardLink" href="https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Astatus-board" target="_blank" rel="noopener">📊 상황판</a> · <a href="https://github.com/MFGKOREA/order.html/issues?q=label%3Ahub" target="_blank" rel="noopener">GitHub 에서 전부</a></div>
+  </section>
+</main>
+
+<div class="bar" id="bar">
+  <div class="in">
+    <a class="go" id="go" href="#" target="_blank" rel="noopener" aria-disabled="true">GitHub 에서 보내기 →</a>
+    <button class="sq" id="copy" type="button" aria-label="링크 복사">링크<br>복사</button>
+  </div>
+  <div class="hint" id="hint" role="status"></div>
+</div>
+
+<script src="mail-core.js"></script>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), M = self.AsideMail, Q = new URLSearchParams(location.search);
+  const API = "https://api.github.com/repos/MFGKOREA/order.html";
+  const store = { get: (k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+  const el = (tag, attrs, ...kids) => { const e = document.createElement(tag); Object.entries(attrs || {}).forEach(([k, v]) => { if (k === "text") e.textContent = v; else if (v !== false && v != null) e.setAttribute(k, v === true ? "" : v); }); kids.flat().forEach((k) => k != null && e.append(k)); return e; };
+  const ago = (t) => { if (!t) return ""; const m = (Date.now() - t) / 60e3; return m < 1 ? "방금" : m < 90 ? Math.round(m) + "분 전" : m < 48 * 60 ? Math.round(m / 60) + "시간 전" : Math.round(m / 1440) + "일 전"; };
+
+  // ---------- 보내기 ----------
+  // 처음 값: 주소(그록 봇이 만든 링크) > 쓰던 것(이 폰에만 저장) > 빈칸
+  const fromUrl = ["to", "task", "done", "report"].some((k) => Q.get(k));
+  let f = fromUrl ? { to: Q.get("to") || "", task: Q.get("task") || "", done: Q.get("done") || "", report: Q.get("report") || "", urgent: Q.get("urgent") === "1", risk: Q.get("risk") === "1", preset: "" } : Object.assign({ to: "", task: "", done: "", report: "", urgent: false, risk: false, preset: "" }, store.get("mailDraft") || {});
+  if (!M.ROLES[f.to]) f.to = "";
+  ["task", "done", "report"].forEach((k) => { $(k).value = f[k] || ""; });
+
+  $("who").append(...Object.keys(M.ROLES).map((k) => el("button", { type: "button", "data-to": k, "aria-pressed": "false" }, el("b", { text: M.ROLES[k] }), el("span", { text: M.HINT[k] }))));
+  $("presets").append(...M.PRESETS.map((p) => el("button", { type: "button", "data-p": p.id, "aria-pressed": "false", text: p.label })));
+
+  function render() {
+    f.task = $("task").value; f.done = $("done").value; f.report = $("report").value;
+    store.set("mailDraft", f);
+    const sug = M.suggestTo(f.task);
+    document.querySelectorAll("#who button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(b.dataset.to === f.to));
+      const old = b.querySelector("i"); if (old) old.remove();
+      if (sug && sug.to === b.dataset.to && f.to !== sug.to) b.append(el("i", { text: "추천" }));
+    });
+    document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === f.preset)));
+    $("urgent").setAttribute("aria-pressed", String(!!f.urgent)); $("risk").setAttribute("aria-pressed", String(!!f.risk));
+    // 공개 글 점검
+    const warns = M.privacyCheck([f.task, f.done, f.report].join("\n")), blanks = /○○/.test(f.task + f.done);
+    const w = $("warn"); w.replaceChildren();
+    if (warns.length || blanks) {
+      w.append(el("b", { text: blanks ? "빈칸 ○○ 을 채워 주세요" + (warns.length ? " · 공개 글 점검" : "") : "공개 글 점검" }));
+      if (warns.length) w.append(el("ul", {}, warns.map((x) => el("li", { text: `${x.what} — ${x.fix}` }))));
+      w.hidden = false;
+    } else w.hidden = true;
+    // 미리 보기 · 보내기
+    const ready = !!f.to && f.task.trim().length >= 4;
+    $("pvTitle").textContent = f.task.trim() ? M.issueTitle({ to: f.to, task: f.task, urgent: f.urgent }) : "—";
+    $("pvMeta").textContent = [f.to ? "받는 쪽: " + M.ROLES[f.to] : "받는 쪽을 고르세요", f.urgent ? "⚡ 급함" : "", f.risk ? "🔒 KM 승인 뒤에만" : ""].filter(Boolean).join(" · ");
+    let url = "", why = "";
+    if (!f.to) why = "누구에게 보낼지 고르세요";
+    else if (!ready) why = "할 일을 적어 주세요";
+    else if (blanks) why = "빈칸 ○○ 을 채워 주세요";
+    else { try { url = M.issueLink({ to: f.to, task: f.task.trim(), done: f.done.trim(), report: f.report.trim(), urgent: f.urgent, risk: f.risk }); } catch (e) { why = e.message; } }
+    $("go").href = url || "#"; $("go").setAttribute("aria-disabled", String(!url));
+    if (!$("view").hidden) return;
+    $("hint").replaceChildren(why ? document.createTextNode(why) : el("span", {}, "GitHub 이 열리면 맨 아래 ", el("b", { text: "[Submit new issue]" }), " 를 눌러야 보내져요"));
+  }
+  document.querySelectorAll("#who button").forEach((b) => { b.onclick = () => { f.to = b.dataset.to; render(); }; });
+  document.querySelectorAll("#presets button").forEach((b) => { b.onclick = () => {
+    const p = M.PRESETS.find((x) => x.id === b.dataset.p);
+    if ((f.task.trim() && f.preset !== p.id) && !confirm("쓰던 글을 '" + p.label + "' 틀로 바꿀까요?")) return;
+    Object.assign(f, { to: p.to, task: p.task, done: p.done, report: p.report, risk: !!p.risk, preset: p.id });
+    ["task", "done", "report"].forEach((k) => { $(k).value = f[k]; });
+    render(); const i = $("task").value.indexOf("○○"); $("task").focus(); if (i >= 0) $("task").setSelectionRange(i, i + 2);
+  }; });
+  ["task", "done", "report"].forEach((k) => $(k).addEventListener("input", () => { if (k === "task" && !$("task").value.trim()) f.preset = ""; render(); }));
+  $("urgent").onclick = () => { f.urgent = !f.urgent; render(); };
+  $("risk").onclick = () => { f.risk = !f.risk; render(); };
+  $("clear").onclick = () => { if ((f.task || f.done).trim() && !confirm("쓰던 글을 지울까요?")) return; f = { to: "", task: "", done: "", report: "", urgent: false, risk: false, preset: "" }; ["task", "done", "report"].forEach((k) => { $(k).value = ""; }); render(); };
+  $("go").addEventListener("click", () => { if ($("go").getAttribute("aria-disabled") === "true") return; f.sentAt = Date.now(); store.set("mailDraft", f); setTimeout(() => { $("hint").replaceChildren(el("span", {}, "보냈으면 ", el("b", { text: "[보기]" }), " 에서 확인 · 새 글은 ", el("b", { text: "[새로 쓰기]" }))); }, 400); });
+  $("copy").onclick = async () => { const u = $("go").href; if (!u || u.endsWith("#")) return; try { await navigator.clipboard.writeText(u); $("hint").textContent = "링크를 복사했어요"; } catch (e) { $("hint").textContent = "복사가 안 돼요 — 보내기 단추를 길게 눌러 복사"; } };
+
+  // ---------- 보기 ----------
+  let filter = "all", items = [], loadedAt = 0, loadErr = "", strangers = 0, loading = false;
+  const FILTERS = [["all", "열린 일"], ["store", "매장"], ["home", "집"], ["grok", "그록"], ["claude", "클로드"], ["done", "끝난 일"]];
+  $("filters").append(...FILTERS.map(([k, t]) => el("button", { type: "button", "data-f": k, "aria-pressed": "false", text: t })));
+  document.querySelectorAll("#filters button").forEach((b) => { b.onclick = () => { filter = b.dataset.f; draw(); }; });
+  const getJson = async (p) => { const r = await fetch(API + p, { headers: { Accept: "application/vnd.github+json" }, cache: "no-store" }); if (r.status === 403 || r.status === 429) throw new Error("limit"); if (!r.ok) throw new Error("http " + r.status); return r.json(); };
+  async function load(force) {
+    if (loading) return; if (!force && Date.now() - loadedAt < 60e3 && items.length) return draw();
+    loading = true; loadErr = ""; draw();
+    try {
+      const since = new Date(Date.now() - 30 * 864e5).toISOString(), since14 = new Date(Date.now() - 14 * 864e5).toISOString();
+      const [open, closed, comments] = await Promise.all([getJson("/issues?state=open&labels=hub&per_page=100"), getJson(`/issues?state=closed&labels=hub&since=${since14}&per_page=50`), getJson(`/issues/comments?since=${since}&per_page=100&sort=created&direction=desc`)]);
+      const byN = {}; comments.forEach((c) => { const n = +String(c.issue_url || "").split("/").pop(); (byN[n] = byN[n] || []).push(c); });
+      const all = [...open, ...closed].map((it) => { const x = M.parseIssue(it); return x && Object.assign(x, { s: M.mailState(x, byN[x.n]) }); }).filter((x) => x && x.hub);
+      strangers = all.filter((x) => !x.trusted).length;
+      items = all.filter((x) => x.trusted); loadedAt = Date.now();
+    } catch (e) { loadErr = e.message === "limit" ? "GitHub 가 잠시 쉬래요 (횟수 제한) — 몇 분 뒤 다시" : "GitHub 에 못 닿았어요"; }
+    loading = false; draw();
+  }
+  function draw() {
+    const open = items.filter((x) => x.state === "open");
+    $("openN").textContent = loadedAt ? `(${open.length})` : "";
+    const cnt = (k) => open.filter((x) => x.s.key === k).length;
+    $("sum").replaceChildren(...["new", "doing", "answered", "ok", "blocked"].map((k) => el("span", { text: `${M.STATE[k].emoji} ${M.STATE[k].label} ${cnt(k)}` })));
+    document.querySelectorAll("#filters button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === filter)));
+    const list = $("list"); list.replaceChildren();
+    if (loading && !items.length) return list.append(el("div", { class: "empty", text: "불러오는 중…" }));
+    if (loadErr) { const retry = el("button", { type: "button", text: "다시 불러오기" }); retry.onclick = () => load(true); list.append(el("div", { class: "err" }, el("div", { text: loadErr }), retry)); return; }
+    const shown = (filter === "done" ? items.filter((x) => x.state === "closed").sort((a, b) => b.closedAt - a.closedAt) : open.filter((x) => filter === "all" || x.to === filter)
+      .sort((a, b) => (b.urgent - a.urgent) || (["ok", "blocked", "answered", "new", "doing"].indexOf(a.s.key) - ["ok", "blocked", "answered", "new", "doing"].indexOf(b.s.key)) || (a.at - b.at)));
+    if (!shown.length) { const b = filter === "done" ? null : el("button", { type: "button", text: "일 보내기" }); if (b) b.onclick = () => tab("send"); list.append(el("div", { class: "empty" }, el("div", { text: filter === "done" ? "최근 14일 끝난 일이 없어요" : "열린 일이 없어요" }), b)); return; }
+    shown.forEach((x) => {
+      const rp = x.s.reply;
+      list.append(el("a", { class: "card", href: x.url, target: "_blank", rel: "noopener", "data-n": x.n, "data-k": x.s.key },
+        el("div", { class: "r1" }, el("span", { class: "st", "data-k": x.s.key, text: `${x.s.emoji} ${x.s.label}` }), x.urgent ? el("span", { class: "st", text: "⚡ 급함" }) : null, el("span", { class: "to", text: M.ROLES[x.to] || "받는 쪽 없음" })),
+        el("div", { class: "tt", text: x.title }),
+        el("div", { class: "mt", text: `#${x.n} · ${x.state === "closed" ? "끝남 " + ago(x.closedAt) : "보낸 지 " + ago(x.at)} · 댓글 ${x.comments}` }),
+        rp && rp.text ? el("div", { class: "rp" }, el("b", { text: `${M.ROLES[rp.who] || ""} ${rp.kind || ""}: ` }), document.createTextNode(rp.text)) : null,
+        x.s.key === "ok" ? el("div", { class: "ask", text: "🔒 승인하려면 글을 열어 댓글로 '승인' 이라고 남겨 주세요" }) : null,
+        x.s.key === "answered" ? el("div", { class: "ask", text: "💬 답을 보고 괜찮으면 글을 닫아 주세요" }) : null));
+    });
+    if (strangers) list.append(el("div", { class: "foot", text: `모르는 사람이 쓴 글 ${strangers}개는 숨김` }));
+  }
+
+  // ---------- 탭 ----------
+  function tab(name) {
+    const send = name === "send";
+    $("send").hidden = !send; $("view").hidden = send; $("bar").hidden = !send; $("refresh").hidden = send;
+    $("tSend").setAttribute("aria-selected", String(send)); $("tView").setAttribute("aria-selected", String(!send));
+    try { history.replaceState(null, "", "#" + name); } catch (e) {}
+    if (!send) load(); else render();
+  }
+  $("tSend").onclick = () => tab("send"); $("tView").onclick = () => tab("view"); $("refresh").onclick = () => load(true);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("view").hidden) load(); });
+  tab(location.hash === "#view" || Q.get("tab") === "view" ? "view" : "send");
+  load(); // 보기 탭 숫자(열린 일)를 위해 한 번
+  self.__mail = { state: () => ({ f, items, filter, loadErr }) };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+name: 허브 일 맡기기
+description: 매장 어사이드 · 집 어사이드 · 폰 그록 봇 · 클로드에게 일 하나를 맡깁니다
+title: "[받는 쪽] 할 일"
+labels: ["hub"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **공개 저장소입니다.** 매장 매출·수량, 사람 이름, 비밀번호·키, MIS·GW 화면 사진은 쓰지 마세요.
+        한 글 = 한 일. 제목 앞에 `[매장]` `[집]` `[그록]` `[클로드]` 를 붙이면 찾기 쉽습니다.
+  - type: dropdown
+    id: to
+    attributes:
+      label: 받는 쪽
+      description: "매장 어사이드 = 매장 PC · GW·MIS / 집 어사이드 = 웹 · Apps Script / 폰 그록 봇 = 폰에서 짧은 조사 / 클로드 = 앱·코드 고치기"
+      options:
+        - 매장 어사이드
+        - 집 어사이드
+        - 폰 그록 봇
+        - 클로드
+    validations:
+      required: true
+  - type: textarea
+    id: task
+    attributes:
+      label: 할 일 (동사로)
+      description: 무엇을 끝낼지. 정확한 주소·화면 이름·메뉴 경로를 적습니다
+      placeholder: 수원컨벤션센터 누리집에서 12월 행사 일정을 찾아 표로 정리한다
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: 끝 기준
+      description: 무엇이 보이면 끝인가
+      placeholder: 날짜·행사 이름·예상 인원 3칸 표, 출처 링크
+  - type: input
+    id: report
+    attributes:
+      label: 보고 모양
+      placeholder: 결과 3줄 + 표 (이 글에 댓글)
+  - type: dropdown
+    id: urgent
+    attributes:
+      label: 급한 정도
+      description: 급함이면 받는 쪽이 먼저 하고, 답이 늦으면 더 빨리 알립니다 (라벨 urgent 도 붙여 주세요)
+      options:
+        - 보통
+        - 급함
+    validations:
+      required: true
+  - type: dropdown
+    id: risk
+    attributes:
+      label: 되돌릴 수 없는 일
+      description: 저장·전송·결제·삭제·배포처럼 되돌릴 수 없는 단계가 있나요?
+      options:
+        - 없음
+        - 있음 — KM 승인 댓글 뒤에만
+    validations:
+      required: true
