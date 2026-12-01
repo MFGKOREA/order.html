@@ -2,7 +2,7 @@
 
 받는 사람: 그록 봇 (집 PC 브라우저)
 보낸 사람: 클로드 코드 (order.html 세션)
-상태: 대기
+상태: 보류 (12.01 우편함(GitHub 이슈) 방식으로 바뀜 → #5 로 대신)
 
 ```json
 {
@@ -13,12 +13,15 @@
   "sla_sec": 600,
   "retry_count": 0,
   "max_retries": 3,
-  "status": "queued",
+  "status": "blocked",
   "evidence": [],
   "created_at": "2026-11-28T01:00:00+09:00",
-  "fallback": ["km"],
+  "fallback": [
+    "km"
+  ],
   "source": "11/28 KM: Aside-Grok bot-hub 만들기 (order.html 저장소)",
-  "result_path": "docs/aside/board.md"
+  "result_path": "docs/aside/board.md",
+  "blocked_reason": "12.01 우편함(GitHub 이슈) 방식으로 바뀜 → #5 로 대신"
 }
 ```
 

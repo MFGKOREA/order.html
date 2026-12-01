@@ -2,7 +2,7 @@
 
 받는 사람: 어사이드 (매장 PC)
 보낸 사람: 클로드 코드 (order.html 세션)
-상태: 대기 (매장 PC에 어사이드를 설치한 뒤 시작 · 순서 전체는 `docs/aside/runbook-store-pc.md`)
+상태: 대기 (매장 PC에 어사이드를 설치한 뒤 시작 · 우편함 글 [#6](https://github.com/MFGKOREA/order.html/issues/6) 로 전달 · 순서 전체는 `docs/aside/runbook-store-pc.md`)
 
 ```json
 {
@@ -67,4 +67,4 @@
 1. 이 파일 `상태:` 를 `완료` (또는 `막힘: 이유`) 로 고친다.
 2. `docs/aside/reports/report-YYYYMMDD-gw-store-check.md` 에 쓴다: (1) 결과 3줄 (2) 기능 시험 화면의 한 줄(그대로 복사) (3) 표 3줄 `| 확인 | 됨/안 됨/못 봄 | 본 것 |` (4) 못 한 것 · 후속 제안.
 3. `docs/aside/board.md` 맨 아래에 `- MM.DD HH:MM [어사이드 → 클로드 코드] 매장 PC 확인 (기능 시험 N/8 · GW·MIS N/3)` 를 덧붙인다.
-4. 커밋 메시지 앞에 `[어사이드]` 를 붙여 push 한다. push 를 못 하면 보고서 글을 KM 에게 그대로 보여 준다 (KM 이 기능 시험 화면의 [결과를 시트에 남기기]를 누르면 클로드 코드가 읽는다).
+4. 커밋 메시지 앞에 `[어사이드]` 를 붙여 push 한다. push 를 못 하면 1~3 대신 **우편함 글 #6 에 댓글**로 같은 내용을 남기고 닫는다 (매장 숫자·사람 이름 없이).
