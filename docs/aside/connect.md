@@ -1,6 +1,7 @@
 # 🔌 네 쪽 연결 — 매장 어사이드 · 집 어사이드 · 폰 그록 봇 · 클로드
 
 정한 날: 12.01 (KM "한번 더 연결 · 매장 aside, 집 aside, 폰 그록봇, 클로드") · 이 표는 클로드 코드가 확인하고 고칩니다.
+전체 계획(단계·결정·위험·지표)은 [`../program/README.md`](../program/README.md) · 이 문서는 그 가운데 WS1 [#8](https://github.com/MFGKOREA/order.html/issues/8) 입니다.
 (11.28 의 첫 연결 — 지시서 파일로 주고받던 방식 — 은 이 우편함 방식으로 바뀌었습니다.)
 
 ## 1. 한 장 그림
@@ -43,7 +44,7 @@
 | 6 | 폰 그록 봇 연결: [그록 봇 안내](grok-guide.md) 를 그록에게 줌 | KM → 그록 봇 | 대기 | [#5](https://github.com/MFGKOREA/order.html/issues/5) — 그록이 만든 링크로 "[클로드] 그록 연결됨" 글이 올라옴 |
 | 7 | 클로드 확인: 위 글들을 읽고 닫음 · 이 표를 고침 | 클로드 코드 | 대기 | 2~6 이 완료 |
 | 8 | 첫 실제 일: 매장 PC 확인(기능 시험 8 + GW·MIS 3) | 매장 어사이드 | 대기 | [#6](https://github.com/MFGKOREA/order.html/issues/6) 이 닫힘 |
-| 9 | (고르기) 클로드가 1시간마다 우편함을 스스로 보기 | KM 결정 | 묻는 중 | 클로드가 `to:claude` 글에 1시간 안에 답함 |
+| 9 | 클로드 깨우기 (D-04): 관제(GitHub Actions)가 1시간마다 보고 늦으면 KM 에게 알림 — 클로드 사용량 0 | 클로드 → KM | 만듦 (PR #7) · 결정 대기 | 상황판 [#17](https://github.com/MFGKOREA/order.html/issues/17) 이 1시간마다 고쳐짐 |
 
 ## 3. KM 이 할 일
 

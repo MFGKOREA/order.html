@@ -6,7 +6,7 @@
 | [`decisions.md`](decisions.md) | KM 이 정할 것 (지금 · 다음) |
 | [`risks.md`](risks.md) | 위험 목록 (빈도 × 심각도) |
 | [`metrics.md`](metrics.md) | 지표 · 기준선 · 목표 |
-| [상황판 (1시간마다)](https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Astatus-board) | 지금 상태 |
+| [상황판 #17 (1시간마다)](https://github.com/MFGKOREA/order.html/issues/17) | 지금 상태 |
 | [마일스톤](https://github.com/MFGKOREA/order.html/milestones) · [큰 일(epic)](https://github.com/MFGKOREA/order.html/issues?q=is%3Aopen+label%3Aepic) | 진행 |
 
 ## 1. 목표
@@ -61,15 +61,15 @@
 
 | # | 묶음 | 맡는 쪽 | 마일스톤 | 큰 일 |
 |---|---|---|---|---|
-| WS1 | 연결 · 우편함 | 클로드 → KM | M0 | 아래 링크 |
-| WS2 | 매장 PC 기반 (어사이드 설치 · 기능 시험 · GW·MIS 확인) | KM · 매장 어사이드 | M1 | |
-| WS3 | GW Agent → 어사이드 이전 (섀도 → 넘기기 → 정리) | 클로드 · 매장 어사이드 · KM | M2 · M4 · M5 | |
-| WS4 | 남은 부품 (마감 기록 · 근태 읽기 · 근태 보내기 · 로그인·진단 · 끄는 스위치) | 클로드 | M3 | |
-| WS5 | 허브 합치기 (우편함 A · 피클 허브 B · 업무 흐름 C) | 클로드 · KM | M1 · M3 | |
-| WS6 | 규칙 · 명단 (`ai-protocol.md` 고치기 · 역할 · 결정 기록) | 클로드(label-list 세션) · KM | M1 | |
-| WS7 | 보안 · 개인정보 (main 보호 · 시트 잠금 · 공개 글 점검 · 계정 권한) | 클로드 · KM | M1 · M3 | |
-| WS8 | 관제 · 지표 (상황판 · 늦은 일 알림 · 매일 시험 · 주간 보고) | 클로드 | M0 부터 계속 | |
-| WS9 | 폰 경험 (그록 안내 · 링크 화면 · GitHub 앱 알림 · 주방 화면) | 클로드 · KM | M0 · M2 | |
+| WS1 | 연결 · 우편함 | 클로드 → KM | M0 | [#8](https://github.com/MFGKOREA/order.html/issues/8) |
+| WS2 | 매장 PC 기반 (어사이드 설치 · 기능 시험 · GW·MIS 확인) | KM · 매장 어사이드 | M1 | [#9](https://github.com/MFGKOREA/order.html/issues/9) |
+| WS3 | GW Agent → 어사이드 이전 (섀도 → 넘기기 → 정리) | 클로드 · 매장 어사이드 · KM | M2 · M4 · M5 | [#10](https://github.com/MFGKOREA/order.html/issues/10) |
+| WS4 | 남은 부품 (마감 기록 · 근태 읽기 · 근태 보내기 · 로그인·진단 · 끄는 스위치) | 클로드 | M3 | [#11](https://github.com/MFGKOREA/order.html/issues/11) |
+| WS5 | 허브 합치기 (우편함 A · 피클 허브 B · 업무 흐름 C) | 클로드 · KM | M1 · M3 | [#12](https://github.com/MFGKOREA/order.html/issues/12) |
+| WS6 | 규칙 · 명단 (`ai-protocol.md` 고치기 · 역할 · 결정 기록) | 클로드(label-list 세션) · KM | M1 | [#13](https://github.com/MFGKOREA/order.html/issues/13) |
+| WS7 | 보안 · 개인정보 (main 보호 · 시트 잠금 · 공개 글 점검 · 계정 권한) | 클로드 · KM | M1 · M3 | [#14](https://github.com/MFGKOREA/order.html/issues/14) |
+| WS8 | 관제 · 지표 (상황판 · 늦은 일 알림 · 매일 시험 · 주간 보고) | 클로드 | M0 부터 계속 | [#15](https://github.com/MFGKOREA/order.html/issues/15) |
+| WS9 | 폰 경험 (그록 안내 · 링크 화면 · GitHub 앱 알림 · 주방 화면) | 클로드 · KM | M0 · M2 | [#16](https://github.com/MFGKOREA/order.html/issues/16) |
 
 묶음마다 GitHub 에 큰 일(epic) 글이 하나씩 있고, 그 안에 할 일 목록이 있습니다. 매장 앱 자체를 고치는 일(발주 계산 등)은 label-list 에서 계속하고, 이 프로그램은 그 경계(시트 칸 · 읽기 코드)만 다룹니다.
 
