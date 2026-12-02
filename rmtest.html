@@ -1126,11 +1126,15 @@ let BLOCK = new Set();
 // 예전 기록은 항목 번호(i+id)로 남아 있어, 그 항목이 속한 묶음 키로도 막는다
 const oldKey = k => k[0] === "i" && TQ[k.slice(1)] ? [k, ...TQ[k.slice(1)].filter(e => e.c != null).map(e => "c" + e.c)] : [k];
 // 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
-function drawRR(groups, n, out, used, lab, caps = {}) {
+// 마지막으로 푼 때(묶음 단위). 안 푼 문제는 없음 → 먼저 나온다
+let AGE = new Map();
+function ageMap() { const m = new Map(); for (const e of ALLQ) { const t = S.qm?.[ekey(e)]?.t; if (!t) continue; const k = seenKey(e); if ((m.get(k) || 0) < t) m.set(k, t); } return m; }
+function drawRR(groups, n, out, used, lab, caps = {}, fresh = false) {
   const cnt = k => out.filter(q => q && (k === "num" ? q.num : q.fam === k)).length;
   const unitCnt = u => out.filter(q => q && q.it.u === u).length;
   const allow = e => { const f = famOf(e); if (caps[f] != null && cnt(f) >= caps[f]) return false; if (caps.num != null && isNum(e) && cnt("num") >= caps.num) return false; if (caps.unit != null && unitCnt(byItem[e.id].u) >= caps.unit) return false; return true; };
-  const gs = groups.map(g => shuffle(g)).filter(g => g.length);
+  // fresh: 아직 안 나온 문제 → 가장 오래전에 푼 문제 순서로 (뒤에서부터 꺼내므로 최근 것을 앞에 둔다)
+  const gs = groups.map(g => fresh ? shuffle(g).sort((a, b) => (AGE.get(seenKey(b)) || 0) - (AGE.get(seenKey(a)) || 0)) : shuffle(g)).filter(g => g.length);
   let progress = true;
   while (out.length < n && progress) {
     progress = false;
@@ -1146,7 +1150,7 @@ function startTest(mode = "main") {
   const qs = [], used = new Set();
   S.seen ||= {}; const hist = (S.seen[mode] ||= []);
   if (mode !== "wrong") S.runN = (S.runN || 0) + 1;
-  masterSets(); EXCL = mode === "main" || mode === "km";
+  masterSets(); EXCL = mode === "main" || mode === "km"; AGE = ageMap();
   if (mode === "main" || mode === "km") drawReview(qs, used, mode === "main" ? 3 : 2); // 종종: TEST 50은 3개, KM은 2개까지
   if (mode === "rec" || mode === "sl") { hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); buildTest(mode, qs, used); hist.pop(); }
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
@@ -1238,22 +1242,25 @@ function buildTest(mode, qs, used) {
     // 작년 KM 주제 + 최근 KM 시험에 나온 주제(km 표시). 시험에 거의 안 나오는 문제(lo: ROR·BV 배점 등)는 뺀다
     const kmPool = k => ALLQ.filter(e => !e.lo && ((k.ids.includes(e.id) && !e.tag) || (k.t === "셀프라이프" && /^sl-/.test(e.tag || ""))));
     const kmTopics = [...(D.km || []), ...(D.hot || []).filter(h => h.km)];
-    drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제", { unit: 5, num: 12, blank: 3, qty: 3, "sl-calc": 3, "sl-order": 1, "sl-pick": 2 });
-    drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제"); // 문제 수가 적어 모양 제한은 풀고 채움
+    drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제", { unit: 5, num: 12, blank: 3, qty: 3, "sl-calc": 3, "sl-order": 1, "sl-pick": 2 }, true);
+    drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제", {}, true); // 문제 수가 적어 모양 제한은 풀고 채움
   } else {
     const caps = { unit: 2, num: 18, blank: 3, qty: 3, slv: 3, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
     const hotPool = h => ALLQ.filter(e => !e.lo && ((h.ids.includes(e.id) && !e.tag) || (e.tag && h.tags.includes(e.tag))));
-    // 최근 기출 주제는 매번 전부 내지 않고, 가장 오래 안 나온 주제부터 8개씩 돌아가며 1문제씩
+    // 최근 기출 주제는 매번 전부 내지 않고, 가장 오래 안 나온 주제부터 4개씩 돌아가며 1문제씩 (나머지는 전체 범위에서 고루)
     S.hotLast ||= {};
-    const HOT_N = 8, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h) })).filter(t => t.pool.length);
+    const HOT_N = 4, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h) })).filter(t => t.pool.length);
     const pick = shuffle(topics).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, HOT_N);
     const before = qs.length;
-    drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "최근 기출 주제", { ...caps, unit: 3 });
+    drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "최근 기출 주제", { ...caps, unit: 3 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
     // ROR·BV 배점·등급 같은 문제(lo)는 실제 시험에 거의 안 나와 TEST 50에서 뺀다 (공부 화면에는 그대로)
     const byPart = D.parts.map(p => ALLQ.filter(e => !e.lo && p.units.includes(byItem[e.id].u) && !/^sl-/.test(e.tag || "")));
-    drawRR(byPart, TEST_N, qs, used, "", caps);
-    drawRR(byPart, TEST_N, qs, used, "", { ...caps, num: 25, unit: 5 }); // 모자라면 조금 풀어서 채움
+    // 파트마다 같은 개수를 내면 작은 파트만 자꾸 반복되고 큰 파트는 못 본 문제가 쌓인다 → 파트 크기(문제 묶음 수)에 맞춰 나눈다
+    const sizes = byPart.map(g => new Set(g.map(seenKey)).size), tot = sizes.reduce((x, y) => x + y, 0) || 1, left = TEST_N - qs.length;
+    for (const i of shuffle(byPart.map((_, i) => i))) if (sizes[i]) drawRR([byPart[i]], Math.min(TEST_N, qs.length + Math.max(1, Math.round(left * sizes[i] / tot))), qs, used, "", caps, true);
+    drawRR(byPart, TEST_N, qs, used, "", caps, true);
+    drawRR(byPart, TEST_N, qs, used, "", { ...caps, num: 25, unit: 5 }, true); // 모자라면 조금 풀어서 채움
   }
 }
 /* ───── 오답 노트: TEST에서 틀린 문제를 모은다. 두 번 연속 맞히면 '외웠어요'로 빠진다 ───── */
