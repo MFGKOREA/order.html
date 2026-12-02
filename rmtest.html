@@ -528,7 +528,7 @@ p { margin: 0; text-wrap: pretty; }
   <!-- 점수 기록 -->
   <section class="view" id="v-scores" hidden>
     <div class="topbar"><button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button></div>
-    <div class="vh"><h1>점수 기록</h1><p>TEST별로 최근 30회까지 저장돼요. 회차를 누르면 틀린 문제가 보여요.</p><p data-sync></p></div>
+    <div class="vh"><h1>점수 기록</h1><p>TEST별로 푼 회차가 모두 저장돼요. 회차를 누르면 틀린 문제가 보여요(최근 30회).</p><p data-sync></p></div>
     <div class="cats" id="stabs" role="tablist" aria-label="TEST 종류"></div>
     <div id="sbody"></div>
   </section>
@@ -610,7 +610,7 @@ async function syncFlush() {
 // TEST 기록 합치기: 회차는 시각으로 합치고(다른 기기에서 푼 것도 남게), 최고·횟수는 큰 쪽
 function mergeTest(a, b) {
   if (!a && !b) return null; a ||= {}; b ||= {}; // 한쪽이 비어도 초기화 시각 이전 기록은 걸러야 함
-  const seen = new Set(), cut = S.resetAt || 0, hist = [...(a.hist || []), ...(b.hist || [])].filter(r => r && r.ts > cut && !seen.has(r.ts) && seen.add(r.ts)).sort((x, y) => x.ts - y.ts).slice(-30);
+  const seen = new Set(), cut = S.resetAt || 0, hist = [...(a.hist || []), ...(b.hist || [])].filter(r => r && r.ts > cut && !seen.has(r.ts) && seen.add(r.ts)).sort((x, y) => x.ts - y.ts);
   const done = hist.filter(r => !r.part), lastRun = done[done.length - 1];
   const old = x => (x?.hist || []).some(r => r.ts <= cut) || (!x?.hist?.length && cut); // 초기화 전에 쌓인 숫자는 버린다
   const A = old(a) ? { runs: 0, best: 0 } : a, B = old(b) ? { runs: 0, best: 0 } : b;
@@ -1314,6 +1314,8 @@ function curResume() {
 let SC_MODE = "main", SC_OPEN = -1, SC_SEL = -1;
 const PASS = 85; // FM/KM 승급 테스트 필기 합격선 (36 단원 공지)
 const fmtTs = ts => { const d = new Date(ts); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${"일월화수목금토"[d.getDay()]}) ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+// 점수 기록은 끝없이 남기되, 틀린 문제 목록(w)은 최근 30회에만 둔다 (계정 저장 문서 한 개 256KB 제한)
+function trimHist(T) { const H = T.hist || []; for (let i = 0; i < H.length - 30; i++) if (H[i].w) delete H[i].w; }
 function openScores(mode) { SC_MODE = mode || SC_MODE; SC_OPEN = -1; SC_SEL = -1; show("v-scores"); scrollTo(0, 0); renderScores(); }
 function renderScores() {
   const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", wrong: "오답" };
@@ -1337,9 +1339,9 @@ function renderScores() {
     const i = H.indexOf(r), prev = i > 0 ? H[i - 1] : null, d = !r.part && prev ? r.pct - prev.pct : null;
     const open = SC_OPEN === j;
     return `<button class="sr" data-run="${j}" aria-expanded="${open}"><b>${r.part ? "중단" : `${i + 1}회차`}</b><small>${esc(fmtTs(r.ts))} · ${r.part ? `${r.n}문제까지 풀고 그만둠 · ` : ""}틀린 문제 ${r.n - r.ok}개</small><span class="pc">${r.part ? `${r.ok}/${r.n}` : `${r.pct}점`}<small>${r.part ? "점수에 안 들어감" : `${r.ok}/${r.n}${d != null ? ` · ${d > 0 ? "+" + d : d < 0 ? "−" + -d : "±0"}` : ""}`}</small></span></button>` +
-      (open ? `<div class="sw">${r.w.length ? r.w.map(([id, q, a]) => `<button data-go="${esc(id)}"><b>${esc(q)}</b><span>${esc(a)}</span></button>`).join("") : "<p>모두 맞혔어요.</p>"}</div>` : "");
+      (open ? `<div class="sw">${!r.w ? "<p>틀린 문제 목록은 최근 30회까지만 보관돼요. 그 문제들은 오답 노트에 모여 있어요.</p>" : r.w.length ? r.w.map(([id, q, a]) => `<button data-go="${esc(id)}"><b>${esc(q)}</b><span>${esc(a)}</span></button>`).join("") : "<p>모두 맞혔어요.</p>"}</div>` : "");
   }).join("");
-  const older = T.runs > H.length && H.length < 30 ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
+  const older = T.runs > H.length ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
   const cov = SC_MODE === "rec" || SC_MODE === "sl" ? (() => { const c = coverInfo(SC_MODE); return `<p class="howto" style="margin-top:12px">${SC_MODE === "rec" ? "메뉴·프렙·레시피 공지" : "쉘프라이프 품목·프렙"} ${c.total}개 중 ${c.seen}개가 한 번 이상 나왔어요. 가장 오래 안 나온 것부터 돌아가며 계속 나와요.</p>`; })() : "";
   $("#sbody").innerHTML = stats + cov + chart + (rows ? `<div class="slist">${rows}</div>` : "") + older;
 }
@@ -1359,7 +1361,7 @@ function renderMaster() {
 $("#go-master").onclick = () => { show("v-master"); scrollTo(0, 0); renderMaster(); };
 $("#mbody").onclick = e => { const b = e.target.closest("[data-unm]"); if (!b) return; const m = S.qm[b.dataset.unm]; if (m) { delete m.x; m.s = 0; m.t = Date.now(); delete m.q; delete m.a; delete m.lv; delete m.nr; delete m.nd; save(); } renderMaster(); toast("다시 TEST에 나와요"); };
 $("#go-resume").onclick = async e => {
-  if (e.target.closest("#resume-x")) { if (await sheet({ title: "풀던 TEST를 버릴까요?", desc: "푼 문제까지는 점수 기록에 '중단'으로 남아요.", yes: "버리기", no: "취소" })) { const c = S.cur; if (c?.res.length) { const T = testRec(c.mode); const n = c.res.length, ok = c.res.filter(Boolean).length; const ts = Date.now(); (S.wqRuns ||= []).push(ts); (T.hist ||= []).push({ ts, ok, n, pct: Math.round(ok / n * 100), part: true, w: c.qs.slice(0, n).filter((_, k) => !c.res[k]).map(q => [q.id, q.q, q.opts[q.a]]) }); if (T.hist.length > 30) T.hist.splice(0, T.hist.length - 30); } curClear(); toc(); } return; }
+  if (e.target.closest("#resume-x")) { if (await sheet({ title: "풀던 TEST를 버릴까요?", desc: "푼 문제까지는 점수 기록에 '중단'으로 남아요.", yes: "버리기", no: "취소" })) { const c = S.cur; if (c?.res.length) { const T = testRec(c.mode); const n = c.res.length, ok = c.res.filter(Boolean).length; const ts = Date.now(); (S.wqRuns ||= []).push(ts); (T.hist ||= []).push({ ts, ok, n, pct: Math.round(ok / n * 100), part: true, w: c.qs.slice(0, n).filter((_, k) => !c.res[k]).map(q => [q.id, q.q, q.opts[q.a]]) }); trimHist(T); } curClear(); toc(); } return; }
   curResume();
 };
 $("#wtabs").onclick = e => { const b = e.target.closest("[data-wf]"); if (b) { WF = b.dataset.wf; renderWrong(); } };
@@ -1377,7 +1379,7 @@ function testDone() {
   const wrong = CK.list.filter((_, k) => !CK.res[k]).map(x => x.q);
   T.runs++; T.last = pct; T.best = Math.max(T.best || 0, pct); T.date = today();
   const ts = Date.now(); (T.hist ||= []).push({ ts, ok, n, pct, w: wrong.map(q => [q.it.id, q.q, q.opts[q.a]]) }); (S.wqRuns ||= []).push(ts);
-  if (T.hist.length > 30) T.hist.splice(0, T.hist.length - 30);
+  trimHist(T);
   save();
   $("#check").innerHTML = `<div class="qdone"><div class="big">${ok}<small> / ${n}</small></div><p>${pct}점 · 최고 ${T.best}점 · ${T.runs}번째 ${esc(TESTS[CK.mode || "main"])}</p></div>
     <div class="qact split"><button class="btn ghost" id="t-home">홈</button><button class="btn ink" id="t-again">새 ${n}문제</button></div>
@@ -1406,7 +1408,7 @@ $("#check-back").onclick = async () => {
     if (CK.i < CK.list.length && CK.res.length) {
       const n = CK.res.length, ok = CK.res.filter(Boolean).length, T = testRec(CK.mode || "main");
       const ts = Date.now(); (S.wqRuns ||= []).push(ts); (T.hist ||= []).push({ ts, ok, n, pct: Math.round(ok / n * 100), part: true, w: CK.list.slice(0, n).filter((_, k) => !CK.res[k]).map(x => [x.q.it.id, x.q.q, x.q.opts[x.q.a]]) });
-      if (T.hist.length > 30) T.hist.splice(0, T.hist.length - 30);
+      trimHist(T);
       save();
     }
     curClear();
