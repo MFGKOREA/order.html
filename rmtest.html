@@ -728,7 +728,7 @@ function toc() {
   ITEMS.forEach(i => { const r = stOf(i.id); if (r != null) k[r]++; });
   $("#km-sub").textContent = D.km ? `최근 기출 ${(D.hot || []).length}주제 · 작년 KM ${D.km.length}주제` : "";
   $("#go-km").hidden = !D.km;
-  document.querySelectorAll("[data-score]").forEach(el => { const T = testRec(el.dataset.score); el.textContent = T.runs ? `최근 ${T.last}점 · 최고 ${T.best}점` : "50문제"; });
+  document.querySelectorAll("[data-score]").forEach(el => { const T = testRec(el.dataset.score); el.textContent = T.runs ? `최근 ${T.last}점 · 최고 ${T.best}점` : `${N_OF(el.dataset.score)}문제`; });
 
   $("#toc").innerHTML = D.parts.map(p => {
     const us = p.units.filter(u => D.units[u]);
@@ -986,6 +986,8 @@ function nextQ() {
    main: 최근 기출 주제마다 1문제 + 나머지는 파트별로 고르게
    rec: 레시피(라인·프렙·레시피 변경)  sl: Shelf Life(값·날짜 계산·순서)  km: 작년 KM 기출 주제 */
 const TEST_N = 50;
+// KM TEST는 작년 기출 주제 문제(약 280묶음)뿐이라 50문제씩이면 5회 안에 겹칠 수밖에 없어 30문제로 낸다
+const N_OF = m => m === "km" ? 30 : TEST_N;
 const TESTS = { main: "TEST 50", rec: "레시피 50", sl: "쉘프라이프 50", km: "KM TEST" };
 const ALLQ = (D.tq || []).filter(e => byItem[e.id]);
 const TQ = {}; ALLQ.forEach(q => (TQ[q.id] ||= []).push(q));
@@ -1007,9 +1009,11 @@ const isNum = e => /^[-±]?\d/.test(e.a);
 const RECENT_RUNS = 5;
 const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h * 33 + t.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 // KM TEST는 항목이 적어 항목 대신 문제 단위로 막는다
-let SEEN_BY_Q = false;
-const seenKey = e => e.tag || SEEN_BY_Q ? "t" + hashStr(e.q + "|" + e.a) : "i" + e.id;
+// 묶음(c): 같은 항목의 다른 빈칸, 다른 단원에 또 있는 같은 내용(예: 공지와 레시피의 같은 정량)을 한 문제로 친다
+const seenKey = e => e.tag ? "t" + hashStr(e.q + "|" + e.a) : e.c != null ? "c" + e.c : "i" + e.id;
 let BLOCK = new Set();
+// 예전 기록은 항목 번호(i+id)로 남아 있어, 그 항목이 속한 묶음 키로도 막는다
+const oldKey = k => k[0] === "i" && TQ[k.slice(1)] ? [k, ...TQ[k.slice(1)].filter(e => e.c != null).map(e => "c" + e.c)] : [k];
 // 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
 function drawRR(groups, n, out, used, lab, caps = {}) {
   const cnt = k => out.filter(q => q && (k === "num" ? q.num : q.fam === k)).length;
@@ -1021,7 +1025,7 @@ function drawRR(groups, n, out, used, lab, caps = {}) {
     progress = false;
     for (const g of shuffle(gs)) {
       if (out.length >= n) break;
-      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : e.tag ? e.q + e.a : e.id; /* 같은 품목 날짜 계산은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || !allow(e)) continue;
+      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); /* 같은 품목 날짜 계산·같은 묶음은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || !allow(e)) continue;
         g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); out.push(q); progress = true; break; }
     }
   }
@@ -1029,10 +1033,10 @@ function drawRR(groups, n, out, used, lab, caps = {}) {
 }
 function startTest(mode = "main") {
   const qs = [], used = new Set();
-  S.seen ||= {}; const hist = (S.seen[mode] ||= []); SEEN_BY_Q = mode === "km";
+  S.seen ||= {}; const hist = (S.seen[mode] ||= []);
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
-  for (let lvl = RECENT_RUNS; lvl >= 0 && qs.length < TEST_N; lvl--) {
-    BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat());
+  for (let lvl = RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
+    BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat().flatMap(oldKey));
     if (lvl === 0) BLOCK = new Set();
     buildTest(mode, qs, used);
   }
@@ -1044,6 +1048,7 @@ function startTest(mode = "main") {
   askQ(true);
 }
 function buildTest(mode, qs, used) {
+  const TEST_N = N_OF(mode);
   const T = t => ALLQ.filter(e => e.tag === t);
   if (mode === "rec") {
     const R = ALLQ.filter(isRecQ), byRec = list => { const by = {}; list.forEach(e => (by[byItem[e.id].g || byItem[e.id].u] ||= []).push(e)); return Object.values(by); };
@@ -1061,13 +1066,18 @@ function buildTest(mode, qs, used) {
     drawRR([P.filter(e => byItem[e.id].u !== "02" && !e.tag), P.filter(e => byItem[e.id].u === "02" && !e.tag)], TEST_N, qs, used);
   } else if (mode === "km") {
     const kmPool = k => ALLQ.filter(e => (k.ids.includes(e.id) && !e.tag) || (k.t === "셀프라이프" && /^sl-/.test(e.tag || "")));
-    drawRR((D.km || []).map(kmPool), TEST_N, qs, used, "KM 기출 주제", { unit: 7, num: 20, blank: 3, qty: 3, "sl-calc": 3, "sl-order": 1, "sl-pick": 2 });
+    drawRR((D.km || []).map(kmPool), TEST_N, qs, used, "KM 기출 주제", { unit: 5, num: 12, blank: 3, qty: 3, "sl-calc": 3, "sl-order": 1, "sl-pick": 2 });
     drawRR((D.km || []).map(kmPool), TEST_N, qs, used, "KM 기출 주제"); // 문제 수가 적어 모양 제한은 풀고 채움
   } else {
-    const caps = { unit: 3, num: 18, blank: 3, qty: 3, slv: 3, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
+    const caps = { unit: 2, num: 18, blank: 3, qty: 3, slv: 3, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
     const hotPool = h => ALLQ.filter(e => (h.ids.includes(e.id) && !e.tag) || (e.tag && h.tags.includes(e.tag)));
-    const hot = (D.hot || []).map(hotPool).filter(g => g.length);
-    drawRR(hot, hot.length, qs, used, "최근 기출 주제", { ...caps, unit: 4 }); // 주제마다 1문제
+    // 최근 기출 주제는 매번 전부 내지 않고, 가장 오래 안 나온 주제부터 8개씩 돌아가며 1문제씩
+    S.hotLast ||= {};
+    const HOT_N = 8, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h) })).filter(t => t.pool.length);
+    const pick = shuffle(topics).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, HOT_N);
+    const before = qs.length;
+    drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "최근 기출 주제", { ...caps, unit: 3 });
+    const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
     const byPart = D.parts.map(p => ALLQ.filter(e => p.units.includes(byItem[e.id].u) && !/^sl-/.test(e.tag || "")));
     drawRR(byPart, TEST_N, qs, used, "", caps);
     drawRR(byPart, TEST_N, qs, used, "", { ...caps, num: 25, unit: 5 }); // 모자라면 조금 풀어서 채움
