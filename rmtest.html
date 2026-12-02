@@ -347,7 +347,10 @@ p { margin: 0; text-wrap: pretty; }
 .plot .gl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--line); }
 .plot .gl span { white-space: nowrap; position: absolute; right: calc(100% + 6px); top: -7px; font-size: 10.5px; color: var(--muted); }
 .plot .pass { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px dashed var(--or); z-index: 2; pointer-events: none; }
-.plot .pass span { white-space: nowrap; position: absolute; right: 0; bottom: 3px; font-size: 10.5px; font-weight: 800; color: var(--or-text); background: var(--paper); padding: 0 2px; }
+/* 합격선 숫자는 왼쪽 눈금 자리에, 설명은 그래프 아래 가운데에 둬서 막대 위 점수를 가리지 않는다 */
+.plot .pass span { white-space: nowrap; position: absolute; right: calc(100% + 6px); top: -7px; font-size: 10.5px; font-weight: 800; color: var(--or-text); }
+.plot .legend { position: absolute; top: calc(100% + 5px); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 700; color: var(--or-text); white-space: nowrap; pointer-events: none; }
+.plot .legend i { width: 16px; border-top: 1.5px dashed var(--or); }
 .bars { position: absolute; inset: 0; display: flex; align-items: flex-end; gap: 2px; }
 .bars button { position: relative; flex: 1; max-width: 26px; height: 100%; display: flex; align-items: flex-end; }
 .bars button i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--or) 55%, var(--paper)); transition: background-color 150ms ease-out; }
@@ -1341,7 +1344,8 @@ function renderScores() {
     chart = `<div class="chart" aria-label="최근 ${R.length}회 점수 막대그래프">
       <div class="rd"><span>${esc(lab(sr))}</span><span><b>${sr.pct}점</b> · ${sr.ok}/${sr.n}</span></div>
       <div class="plot">${[0, 50, 100].map(v => `<div class="gl" style="bottom:${v}%"><span>${v}</span></div>`).join("")}
-        <div class="pass" style="bottom:${PASS}%"><span>합격선 ${PASS}</span></div>
+        <div class="pass" style="bottom:${PASS}%" aria-hidden="true"><span>${PASS}</span></div>
+        <div class="legend"><i></i>합격선 ${PASS}점</div>
         <div class="bars">${R.map((r, k) => { const i = off + k; return `<button data-bar="${i}" class="${i === H.length - 1 ? "last" : ""}" aria-pressed="${i === sel}" aria-label="${i + 1}회차 ${r.pct}점"><i style="height:${Math.max(r.pct, 1)}%"></i>${i === sel ? `<em style="bottom:calc(${Math.max(r.pct, 1)}% + 3px)">${r.pct}</em>` : ""}${k === 0 || i === H.length - 1 ? `<span class="xb">${i + 1}회</span>` : ""}</button>`; }).join("")}</div>
       </div></div>`;
   }
