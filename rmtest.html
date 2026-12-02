@@ -310,6 +310,16 @@ p { margin: 0; text-wrap: pretty; }
 
 /* ───── 외울 값 총정리 ───── */
 .vh { padding: 6px 2px 4px; }
+.mnote { display: block; width: 100%; margin: 10px 0 0; padding: 6px 2px; text-align: left; font-size: 12.5px; color: var(--label); }
+.mnote b { color: var(--ink); font-weight: 800; }
+.mnote u { text-underline-offset: 3px; color: var(--ink); font-weight: 700; }
+.mbtn { display: block; margin: 12px 0 0; padding: 10px 14px; min-height: 40px; border-radius: 10px; font-size: 13.5px; font-weight: 800; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); background: var(--paper); }
+.mline { margin-top: 10px; font-size: 13px; font-weight: 700; color: var(--or-text); }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 13px 2px; border-bottom: 1px solid var(--line); }
+.mrow b { display: block; font-size: 14.5px; font-weight: 700; color: var(--ink); text-wrap: pretty; }
+.mrow span { display: block; font-size: 14px; font-weight: 700; color: var(--or-text); margin-top: 2px; }
+.mrow small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+.mrow button { padding: 9px 12px; min-height: 40px; border-radius: 10px; font-size: 13px; font-weight: 800; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 .resume { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 10px; width: 100%; margin: 4px 0 -6px; padding: 14px 12px 14px 16px; border-radius: 16px; background: var(--or-soft, var(--box)); box-shadow: inset 0 0 0 1.5px var(--or); text-align: left; }
 .resume small { display: block; font-size: 11.5px; font-weight: 800; color: var(--or-text); }
 .resume b { font-size: 15.5px; font-weight: 800; color: var(--ink); }
@@ -457,6 +467,7 @@ p { margin: 0; text-wrap: pretty; }
       <button class="tc" data-test="sl"><b>쉘프라이프 50</b><span class="tf"><span data-score="sl"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <button class="tc" data-test="km"><b>KM TEST</b><span class="tf"><span data-score="km"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     </div>
+    <button class="mnote" id="go-master" hidden></button>
     <h2 class="hh">공부</h2>
     <div class="quick">
       <button class="qk" id="go-next"><small>이어서 외우기</small><b id="next-t"></b><span id="next-s"></span></button>
@@ -499,6 +510,13 @@ p { margin: 0; text-wrap: pretty; }
   </section>
 
   <!-- 셀프 체크 -->
+  <!-- 완벽한 문제 -->
+  <section class="view" id="v-master" hidden>
+    <div class="topbar"><button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button></div>
+    <div class="vh"><h1>완벽한 문제</h1><p>3번 연속 맞혔거나 '완벽해요'로 뺀 문제예요. TEST 50·KM TEST에서는 빠지고, 같은 내용을 다르게 묻는 변형 문제가 나와요. 레시피·쉘프라이프는 모든 메뉴·품목이 계속 돌아가도록 다른 문제로 대신 내요.</p></div>
+    <div id="mbody"></div>
+  </section>
+
   <!-- 오답 노트 -->
   <section class="view" id="v-wrong" hidden>
     <div class="topbar"><button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button></div>
@@ -558,8 +576,8 @@ try {
 /* 계정 저장: 브라우저 저장소는 앱·브라우저·기기마다 따로이고 지워질 수 있어서,
    Claude에 로그인해 열면 같은 기록을 계정(나만 보는 공간)에도 보관하고 열 때 합친다.
    나눠 담는 이유: 문서 하나가 256KB를 넘을 수 없어 외운 기록과 TEST 종류별 기록을 따로 둔다. */
-const PARTS = ["state", "wq", "main", "rec", "sl", "km", "wrong"];
-const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq"].includes(n))) : k === "wq" ? { wq: S.wq || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
+const PARTS = ["state", "wq", "qm", "main", "rec", "sl", "km", "wrong"];
+const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq", "qm"].includes(n))) : k === "wq" ? { wq: S.wq || {} } : k === "qm" ? { qm: S.qm || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
 const SYNC = { db: null, uid: null, on: false, snap: {}, dirty: new Set(), busy: {}, timer: 0, status: "local" };
 PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
 const save = () => {
@@ -612,6 +630,12 @@ async function syncStart() {
       const d = sn.data(); let c; try { c = JSON.parse(d.j); } catch (e) { return; }
       const cloudNewer = (d.upd || 0) > (S.upd[k] || 0);
       if (k === "state") { if (cloudNewer) { Object.assign(S, c); S.upd.state = d.upd; } else SYNC.dirty.add(k); }
+      else if (k === "qm") { // 문제별 정답 기록도 문제마다 더 최근 쪽
+        S.qm ||= {}; const cut = S.resetAt || 0;
+        for (const [key, v] of Object.entries(c.qm || {})) if ((v.t || 0) > cut && (!S.qm[key] || (v.t || 0) > (S.qm[key].t || 0))) S.qm[key] = v;
+        S.upd.qm = Math.max(S.upd.qm || 0, d.upd || 0);
+        if (JSON.stringify(partOf(k)) !== d.j) SYNC.dirty.add(k);
+      }
       else if (k === "wq") { // 오답은 문제마다 더 최근에 바뀐 쪽
         S.wq ||= {}; const cut = S.resetAt || 0;
         for (const [key, v] of Object.entries(c.wq || {})) if ((v.t || 0) > cut && (!S.wq[key] || (v.t || 0) > (S.wq[key].t || 0))) S.wq[key] = v;
@@ -630,7 +654,7 @@ async function syncStart() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
     SYNC.on = true; SYNC.status = "cloud";
     seedWrong(); // 다른 기기에서 푼 회차의 틀린 문제도 오답 노트로
-    if (curView === "v-toc") toc(); else if (curView === "v-scores") renderScores(); else if (curView === "v-wrong") renderWrong();
+    if (curView === "v-toc") toc(); else if (curView === "v-scores") renderScores(); else if (curView === "v-wrong") renderWrong(); else if (curView === "v-master") renderMaster();
     syncShow(); syncFlush();
   } catch (e) { syncShow(); }
 }
@@ -776,6 +800,7 @@ function toc() {
   NEXT_U = nextU;
   $("#next-t").textContent = tw(`${isRec(nextU) ? unitKind(nextU) + " " : ""}${unitNo(nextU)} ${D.units[nextU].t}`);
   $("#next-s").textContent = dueU ? `복습 ${dueU[1]}개` : `안 본 항목 ${itemsOf(nextU).filter(i => !S.it[i.id]?.seen).length}개`;
+  { const n = masterList().length, b = $("#go-master"); b.hidden = !n; if (n) b.innerHTML = `완벽한 문제 <b>${n}개</b>는 TEST에서 빼고 변형 문제로 내요 · <u>보기</u>`; }
   { const live = wrongList(false).length; $("#wrong-sub").textContent = live ? `틀린 문제 ${live}개 · 두 번 연속 맞히면 졸업` : "TEST에서 틀린 문제가 여기 모여요"; }
   { const c = S.cur, r = $("#go-resume"); r.hidden = !c; if (c) $("#resume-t").textContent = `${TESTS[c.mode] || "TEST"} · ${c.res.length}/${c.qs.length}문제까지 풀었어요`; }
   $("#vals-sub").textContent = `온도 · 시간 · Shelf Life · 정량 · 비율 ${VALUES.length}개`;
@@ -1006,6 +1031,12 @@ function checkQ(skip) {
   const last = CK.i === CK.list.length - 1;
   $("#qact").outerHTML = `<div class="verdict${ok ? "" : " no"}"><div class="h"><i>${ok ? "O" : "!"}</i>${ok ? "맞았어요" : skip ? "정답을 확인해요" : "다시 볼 내용이에요"}</div>${ok && d.type === "mc" ? "" : `<div class="ans"><small>${d.type === "mc" ? "정답" : "모범 답안"}</small>${esc(d.type === "mc" ? d.opts[d.a] : d.model)}</div>`}${kw}<div class="exp"><small>${CK.test ? `${esc(d.src)}` : `해설 · 정리집 ${q.page || ""}쪽`}</small>${CK.test ? d.exp : esc(d.exp)}</div></div><div class="qact"><button class="btn ${ok ? "ink" : ""}" id="q-next">${last ? "결과 보기" : "다음"}</button></div>`;
   $("#q-next").onclick = nextQ; $("#q-next").focus({ preventScroll: true });
+  if (CK.test && ok && !d.dyn) {
+    const k = wkey(d), m = S.qm?.[k];
+    const html = isMastered(k) ? (m?.x ? "" : `<p class="mline">${MASTER_STREAK}번 연속 맞혔어요. 다음 TEST부터 이 문제는 빼고 변형 문제로 낼게요.</p>`) : `<button class="mbtn" id="q-master">완벽해요 · 다음부터 빼기</button>`;
+    if (html) $(".verdict").insertAdjacentHTML("beforeend", html);
+    $("#q-master")?.addEventListener("click", () => { const mm = (S.qm[k] ||= { n: 1, s: 1 }); mm.x = 1; mm.t = Date.now(); mm.q = d.q; mm.a = d.opts[d.a]; mm.id = d.it.id; mm.c = d.c; save(); $("#q-master").outerHTML = `<p class="mline">다음 TEST부터 빼고 변형 문제로 낼게요. '완벽한 문제'에서 되돌릴 수 있어요.</p>`; });
+  }
 }
 function nextQ() {
   if (CK.i < CK.list.length - 1) { CK.i++; if (CK.test) curSave(); scrollTo({ top: 0, behavior: reduced() ? "auto" : "smooth" }); askQ(false); return; }
@@ -1029,12 +1060,37 @@ const ALLQ = (D.tq || []).filter(e => byItem[e.id]);
 const TQ = {}; ALLQ.forEach(q => (TQ[q.id] ||= []).push(q));
 const srcOf = it => it.g ? `${unitLabel(it.u)} · ${D.recipes[it.g]?.s || D.recipes[it.g]?.n || ""}` : `${unitLabel(it.u)} · ${D.units[it.u].t}`;
 const testRec = m => { S.tests ||= {}; if (m === "main" && S.test && !S.tests.main) S.tests.main = S.test; return (S.tests[m] ||= { best: 0, runs: 0 }); };
+/* ───── 완벽한 문제: 3번 연속 맞혔거나 직접 '완벽해요'로 뺀 문제는 TEST에서 빼고, 같은 내용의 다른 문제(변형)로 낸다 ───── */
+const MASTER_STREAK = 3;
+const ekey = e => e.dyn ? `wd:${e.dyn}:${e.id}` : (e._w ||= "w" + hashStr(e.q + "|" + e.a));
+const isMastered = k => { const m = S.qm?.[k]; return !!m && (!!m.x || (m.s || 0) >= MASTER_STREAK); };
+let MASTER = new Set(), MASTER_C = new Set(), MASTER_I = new Set(), EXCL = false;
+function masterSets() {
+  MASTER = new Set(); MASTER_C = new Set(); MASTER_I = new Set();
+  for (const [k, m] of Object.entries(S.qm || {})) if (isMastered(k)) { MASTER.add(k); if (m.c != null) MASTER_C.add(m.c); if (m.id) MASTER_I.add(m.id); }
+}
+const masterList = () => Object.entries(S.qm || {}).filter(([k]) => isMastered(k)).map(([k, m]) => ({ k, ...m })).sort((a, b) => (b.t || 0) - (a.t || 0));
+// 쉘프라이프 날짜 계산은 풀 때마다 날짜를 새로 정해 만든다 (같은 품목도 매번 다른 문제)
+const SLQUAL = { "프렙": "프렙일", "해동 시작": "해동 시작일", "라인 세팅": "라인 세팅일", "라인": "라인 세팅일", "소분": "소분일", "원포장 해동 시작": "원포장 해동 시작일" };
+function dynCalc(it) {
+  if (!it || it.u !== "02") return null;
+  const v = it.a.map(r => r[0]).join("").trim(), m = v.match(/^(\d+)일$/); if (!m) return null;
+  const [nm, ql] = it.k.split(/\s·\s/); const qual = ql && SLQUAL[ql.trim()]; if (!qual) return null;
+  const n = +m[1]; if (n < 1 || n > 10) return null;
+  const name = nm.replace(/\s*\([A-Za-z0-9 .,&'\-/]+\)/g, "").trim(); if (/[·,]/.test(name)) return null;
+  const mon = new Date().getMonth() + 1, day = 1 + Math.floor(Math.random() * (27 - n)), last = day + n - 1;
+  const wrong = [...new Set([day + n, n >= 2 ? day + n - 2 : day + n + 1, day + n + 1, day + n - 3].filter(x => x >= day && x !== last))].slice(0, 3);
+  if (wrong.length < 3) return null;
+  const md = d => `${mon}월 ${d}일`;
+  return { id: it.id, t: "x", tag: "sl-calc", dyn: "calc", q: `${name}의 ${qual}이 ${md(day)}이라면 마지막 사용일은?`, a: md(last), d: wrong.map(md), exp: `${name} ${qual.replace(/일$/, "")} Shelf Life ${n}일. 시작일이 1일 차 → ${md(day)} + (${n} − 1)일 = ${md(last)}` };
+}
 function makeQ(e, lab) {
   if (!e.q) { const list = TQ[e.id]; if (!list) return null; e = list[Math.floor(Math.random() * list.length)]; } // 항목으로 부르면 그 항목 문제 중 하나
   const it = byItem[e.id];
   const opts = shuffle([e.a, ...shuffle(e.d).slice(0, 3)]);
   const ctx = e.ctx ? esc(e.ctx).replace("\u0001", "<b>(　　)</b>") : "";
-  return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || "" };
+  const variant = !lab && !e.dyn && !MASTER.has(ekey(e)) && ((e.c != null && MASTER_C.has(e.c)) || MASTER_I.has(e.id)); // 완벽한 문제와 같은 내용을 다르게 묻는 문제
+  return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || (variant ? "변형 문제" : ""), c: e.c, dyn: e.dyn };
 }
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
@@ -1061,7 +1117,7 @@ function drawRR(groups, n, out, used, lab, caps = {}) {
     progress = false;
     for (const g of shuffle(gs)) {
       if (out.length >= n) break;
-      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); /* 같은 품목 날짜 계산·같은 묶음은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || !allow(e)) continue;
+      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); /* 같은 품목 날짜 계산·같은 묶음은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || (EXCL && MASTER.has(ekey(e))) || !allow(e)) continue;
         g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); out.push(q); progress = true; break; }
     }
   }
@@ -1070,13 +1126,16 @@ function drawRR(groups, n, out, used, lab, caps = {}) {
 function startTest(mode = "main") {
   const qs = [], used = new Set();
   S.seen ||= {}; const hist = (S.seen[mode] ||= []);
+  masterSets(); EXCL = mode === "main" || mode === "km";
+  if (mode === "rec" || mode === "sl") { hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); buildTest(mode, qs, used); hist.pop(); }
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
-  for (let lvl = mode === "wrong" ? 0 : RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
+  else for (let lvl = mode === "wrong" ? 0 : RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
     BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat().flatMap(oldKey));
     if (lvl === 0) BLOCK = new Set();
     buildTest(mode, qs, used);
+    if (lvl === 0 && qs.length < N_OF(mode) && EXCL) { EXCL = false; buildTest(mode, qs, used); } // 완벽한 문제밖에 안 남았을 때만
   }
-  BLOCK = new Set();
+  BLOCK = new Set(); EXCL = false;
   hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); save();
   CK = { test: true, mode, list: shuffle(qs.filter(Boolean)).map(q => ({ q })), i: 0, res: [] };
   if (!CK.list.length) { toast("지금 풀 문제가 없어요"); return; }
@@ -1085,8 +1144,56 @@ function startTest(mode = "main") {
   askQ(true);
   curSave();
 }
+// 레시피 50: 메뉴·프렙·레시피 공지 항목 / 쉘프라이프 50: 품목·프렙. 묶음 하나 = 메뉴(또는 품목) 하나
+function coverGroups(mode) {
+  const by = {};
+  for (const e of ALLQ) {
+    if (!(mode === "rec" ? isRecQ(e) : isSlQ(e)) || /^sl-(pick|order)$/.test(e.tag || "")) continue;
+    const it = byItem[e.id]; (by[it.g || it.id] ||= []).push(e);
+  }
+  return by;
+}
+function coverInfo(mode) { const G = Object.keys(coverGroups(mode)), C = S.cov?.[mode] || {}; return { total: G.length, seen: G.filter(g => C[g]).length }; }
+function buildCover(mode, qs, used) {
+  const TEST_N = N_OF(mode), now = Date.now(), H = S.seen?.[mode] || [];
+  const recent = new Set(H.slice(Math.max(0, H.length - 1 - RECENT_RUNS), H.length - 1).flat().flatMap(oldKey)); // 지난 5회
+  S.cov ||= {}; const C = (S.cov[mode] ||= {});
+  const by = coverGroups(mode);
+  const order = shuffle(Object.keys(by)).sort((a, b) => (C[a] || 0) - (C[b] || 0)); // 한 번도 안 나온 메뉴·품목부터
+  const fam = {}, CAP = mode === "rec" ? { qty: 14, blank: 14, slv: 6, "rec-ing": 8, "rec-menu": 6, "rec-plate": 6 } : { slv: 30, "sl-calc": 14 };
+  // 같은 내용(묶음)이 다른 메뉴·항목에도 있으면(공지와 레시피 등) 그쪽도 이번에 다룬 것으로 친다
+  const twins = {}; for (const [g, l] of Object.entries(by)) { const cs = new Set(l.map(e => e.c)); if (cs.size === 1 && l[0].c != null) (twins[l[0].c] ||= []).push(g); }
+  const push = (e, g) => { if (e.c != null) (twins[e.c] || []).forEach(t => C[t] = now); const k = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); used.add(k); if (!e.tag) used.add(e.id); const q = makeQ(e); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); qs.push(q); fam[q.fam] = (fam[q.fam] || 0) + 1; if (g) C[g] = now; };
+  // 쉘프라이프: 여러 품목을 섞는 '가장 짧은 것·순서' 문제 6개를 먼저
+  if (mode === "sl") drawRR([ALLQ.filter(e => /^sl-(pick|order)$/.test(e.tag || "") && !MASTER.has(ekey(e)))], qs.length + 6, qs, used);
+  // 쉘프라이프는 품목 36개 + 섞기 6 + 날짜 계산 변형 8: 한 바퀴가 6회쯤이라 같은 문제가 5회 안에 다시 나오지 않음
+  const GROUP_END = mode === "sl" ? qs.length + 36 : TEST_N;
+  // 1차: 지난 5회에 나온 문제밖에 없는 메뉴·품목은 건너뛴다(다음 회차에 나옴). 2차: 그래도 모자라면 허용
+  for (const pass of [1, 2]) for (const g of order) {
+    if (qs.length >= GROUP_END) break;
+    if (pass === 2 && C[g] === now) continue;
+    let cand = by[g].filter(e => !used.has(e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e)) && !(!e.tag && used.has(e.id)));
+    const it = byItem[by[g][0].id];
+    // 품목 쉘프라이프는 날짜 계산 변형(날짜는 매번 새로)도 후보로: 값 문제를 최근에 냈거나 완벽하면 변형으로, 아니어도 30%쯤은 변형으로
+    const dc = mode === "sl" && it.u === "02" && !used.has("calc:" + it.id) ? dynCalc(it) : null;
+    if (dc) { dc._dynScore = Math.random() < .3 ? 0 : 25; cand.push(dc); }
+    if (!cand.length) continue;
+    // 점수가 낮은 문제부터: 완벽한 문제·지난 5회에 나온 문제·모양이 몰린 문제는 뒤로 (메뉴 자체는 빠지지 않음)
+    const score = e => (e.dyn ? e._dynScore : (MASTER.has(ekey(e)) ? 60 : 0) + (recent.has(seenKey(e)) ? 45 : 0)) + ((fam[famOf(e)] || 0) >= (CAP[famOf(e)] ?? 99) ? 40 : 0) + (e.dyn ? 0 : (S.qm?.[ekey(e)]?.n || 0) * 3) + Math.random() * 6;
+    cand.sort((a, b) => score(a) - score(b));
+    if (pass === 1 && !cand[0].dyn && recent.has(seenKey(cand[0]))) continue;
+    if (C[g] === now) continue; // 이번 회차에 이미 낸 메뉴·품목
+    push(cand[0], g);
+  }
+  if (mode === "sl") for (const g of order.slice().reverse()) { // 나머지는 날짜 계산 변형으로 (날짜는 매번 새로)
+    if (qs.length >= TEST_N) break;
+    const it = byItem[by[g][0].id]; if (used.has("calc:" + it.id) || used.has(it.id)) continue;
+    const dc = dynCalc(it); if (dc) push(dc);
+  }
+}
 function buildTest(mode, qs, used) {
   const TEST_N = N_OF(mode);
+  if (mode === "rec" || mode === "sl") return buildCover(mode, qs, used);
   if (mode === "wrong") { // 많이 틀린 문제부터, 같은 횟수면 최근에 틀린 것부터
     for (const e of wrongPool()) { if (qs.length >= TEST_N) break; const k = seenKey(e); if (used.has(k)) continue; used.add(k); const q = makeQ(e, "오답"); q.fam = famOf(e); q.num = isNum(e); q.key = k; qs.push(q); }
     return;
@@ -1126,17 +1233,19 @@ function buildTest(mode, qs, used) {
   }
 }
 /* ───── 오답 노트: TEST에서 틀린 문제를 모은다. 두 번 연속 맞히면 '외웠어요'로 빠진다 ───── */
-const wkey = q => "w" + hashStr(q.q + "|" + q.opts[q.a]);
+const wkey = q => q.dyn ? `wd:${q.dyn}:${q.it.id}` : "w" + hashStr(q.q + "|" + q.opts[q.a]);
 function noteAnswer(q, ok, mode) {
-  S.wq ||= {}; const k = wkey(q), w = S.wq[k];
-  if (!ok) S.wq[k] = { id: q.it.id, q: q.q, a: q.opts[q.a], n: (w?.n || 0) + 1, c: 0, t: Date.now(), m: mode, done: false };
+  S.wq ||= {}; S.qm ||= {}; const k = wkey(q), w = S.wq[k];
+  // 문제별 정답 기록: 연속으로 맞힌 횟수(s), 나온 횟수(n). 틀리면 연속 기록과 '완벽해요'가 풀린다
+  if (!q.dyn) { const m = (S.qm[k] ||= { n: 0, s: 0 }); m.n++; m.t = Date.now(); m.s = ok ? (m.s || 0) + 1 : 0; if (!ok) delete m.x; m.c = q.c; m.id = q.it.id; if (isMastered(k)) { m.q = q.q; m.a = q.opts[q.a]; } else { delete m.q; delete m.a; } q.mastered = isMastered(k); }
+  if (!ok) S.wq[k] = { id: q.it.id, q: q.q, a: q.opts[q.a], n: (w?.n || 0) + 1, c: 0, t: Date.now(), m: mode, done: false, ...(q.dyn ? { dyn: q.dyn } : {}) };
   else if (w) { w.c = (w.c || 0) + 1; w.t = Date.now(); if (w.c >= 2) w.done = true; }
-  save();
+  if (!CK?.test) save(); // TEST 중에는 바로 뒤 curSave 가 저장
 }
 // 문제 은행에서 오답 노트 문제를 다시 찾는다 (질문·정답이 같은 문제)
 const tqByWkey = (() => { let m = null; return () => m ||= new Map(ALLQ.map(e => ["w" + hashStr(e.q + "|" + e.a), e])); })();
 const wrongList = (all) => Object.entries(S.wq || {}).filter(([, w]) => all || !w.done).map(([k, w]) => ({ k, ...w })).sort((a, b) => b.n - a.n || b.t - a.t);
-const wrongPool = () => wrongList(false).map(w => tqByWkey().get(w.k)).filter(Boolean);
+const wrongPool = () => wrongList(false).map(w => tqByWkey().get(w.k) || (w.dyn === "calc" ? dynCalc(byItem[w.id]) : null)).filter(Boolean);
 // 옛 기록(점수 기록의 틀린 문제)에서 오답 노트를 처음 한 번 채운다
 // 회차마다 한 번만 넣는다(S.wqRuns: 이미 넣은 회차 시각). 다른 기기에서 푼 회차도 합쳐질 때 들어온다.
 function seedWrong() {
@@ -1165,13 +1274,13 @@ function renderWrong() {
 /* ───── 풀던 TEST 이어 풀기: 앱이 다시 열려도(화면 전환·새 버전·메모리 정리) 그 자리에서 ───── */
 function curSave() {
   if (!CK?.test) return;
-  const qs = CK.list.map(x => { const q = x.q; return { id: q.it.id, q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, lab: q.lab, fam: q.fam, num: q.num, key: q.key, x: q.it && q.exp !== runsHTML(q.it.a, false) ? q.exp : undefined }; });
+  const qs = CK.list.map(x => { const q = x.q; return { id: q.it.id, q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, lab: q.lab, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn, x: q.it && q.exp !== runsHTML(q.it.a, false) ? q.exp : undefined }; });
   S.cur = { mode: CK.mode, ts: Date.now(), i: CK.i, res: CK.res.slice(), qs }; save();
 }
 function curClear() { if (S.cur) { delete S.cur; save(); } }
 function curResume() {
   const c = S.cur; if (!c) return;
-  const list = c.qs.filter(q => byItem[q.id]).map(q => { const it = byItem[q.id]; return { q: { type: "mc", q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, exp: q.x || runsHTML(it.a, false), src: srcOf(it), it, lab: q.lab, fam: q.fam, num: q.num, key: q.key } }; });
+  const list = c.qs.filter(q => byItem[q.id]).map(q => { const it = byItem[q.id]; return { q: { type: "mc", q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, exp: q.x || runsHTML(it.a, false), src: srcOf(it), it, lab: q.lab, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn } }; });
   if (!list.length) return curClear();
   CK = { test: true, mode: c.mode, list, i: Math.min(c.res.length, list.length - 1), res: c.res.slice(0, list.length) };
   $("#check-title").textContent = TESTS[c.mode] || "TEST";
@@ -1210,7 +1319,8 @@ function renderScores() {
       (open ? `<div class="sw">${r.w.length ? r.w.map(([id, q, a]) => `<button data-go="${esc(id)}"><b>${esc(q)}</b><span>${esc(a)}</span></button>`).join("") : "<p>모두 맞혔어요.</p>"}</div>` : "");
   }).join("");
   const older = T.runs > H.length && H.length < 30 ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
-  $("#sbody").innerHTML = stats + chart + (rows ? `<div class="slist">${rows}</div>` : "") + older;
+  const cov = SC_MODE === "rec" || SC_MODE === "sl" ? (() => { const c = coverInfo(SC_MODE); return `<p class="howto" style="margin-top:12px">${SC_MODE === "rec" ? "메뉴·프렙·레시피 공지" : "쉘프라이프 품목·프렙"} ${c.total}개 중 ${c.seen}개가 한 번 이상 나왔어요. 가장 오래 안 나온 것부터 돌아가며 계속 나와요.</p>`; })() : "";
+  $("#sbody").innerHTML = stats + cov + chart + (rows ? `<div class="slist">${rows}</div>` : "") + older;
 }
 $("#stabs").onclick = e => { const b = e.target.closest("[data-sm]"); if (b) { SC_MODE = b.dataset.sm; SC_OPEN = -1; SC_SEL = -1; renderScores(); } };
 $("#sbody").onclick = e => {
@@ -1221,6 +1331,12 @@ $("#sbody").onclick = e => {
 };
 $("#go-scores").onclick = () => openScores("main");
 $("#go-wrong").onclick = openWrong;
+function renderMaster() {
+  const L = masterList();
+  $("#mbody").innerHTML = L.length ? `<div class="wlist">${L.map(m => { const it = byItem[m.id]; return `<div class="mrow"><div><b>${esc(m.q || "")}</b><span>${esc(m.a || "")}</span><small>${it ? esc(srcOf(it)) + " · " : ""}${m.x ? "직접 뺌" : `${m.s}번 연속 정답`}</small></div><button data-unm="${esc(m.k)}">다시 넣기</button></div>`; }).join("")}</div>` : `<div class="sempty">아직 완벽한 문제가 없어요. TEST에서 같은 문제를 ${MASTER_STREAK}번 연속 맞히거나, 맞힌 뒤 '완벽해요'를 누르면 여기로 와요.</div>`;
+}
+$("#go-master").onclick = () => { show("v-master"); scrollTo(0, 0); renderMaster(); };
+$("#mbody").onclick = e => { const b = e.target.closest("[data-unm]"); if (!b) return; const m = S.qm[b.dataset.unm]; if (m) { delete m.x; m.s = 0; m.t = Date.now(); delete m.q; delete m.a; save(); } renderMaster(); toast("다시 TEST에 나와요"); };
 $("#go-resume").onclick = async e => {
   if (e.target.closest("#resume-x")) { if (await sheet({ title: "풀던 TEST를 버릴까요?", desc: "푼 문제까지는 점수 기록에 '중단'으로 남아요.", yes: "버리기", no: "취소" })) { const c = S.cur; if (c?.res.length) { const T = testRec(c.mode); const n = c.res.length, ok = c.res.filter(Boolean).length; const ts = Date.now(); (S.wqRuns ||= []).push(ts); (T.hist ||= []).push({ ts, ok, n, pct: Math.round(ok / n * 100), part: true, w: c.qs.slice(0, n).filter((_, k) => !c.res[k]).map(q => [q.id, q.q, q.opts[q.a]]) }); if (T.hist.length > 30) T.hist.splice(0, T.hist.length - 30); } curClear(); toc(); } return; }
   curResume();
@@ -1296,7 +1412,7 @@ $("#dday") && ($("#dday").onclick = async () => {
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) { S.exam = v; save(); toc(); toast("시험일을 바꿨어요"); }
 });
 $("#reset").onclick = async () => {
-  if (await sheet({ title: "기록을 모두 지울까요?", desc: "외운 항목, 복습 일정, 셀프 체크, TEST 점수·출제 기록, 오답 노트가 모두 사라지고 되돌릴 수 없어요.", yes: "모두 지우기", no: "취소" })) { S.it = {}; S.q = {}; S.log = {}; delete S.test; S.tests = {}; S.seen = {}; S.wq = {}; S.wqRuns = []; delete S.cur; S.resetAt = Date.now(); save(); toc(); toast("기록을 지웠어요"); }
+  if (await sheet({ title: "기록을 모두 지울까요?", desc: "외운 항목, 복습 일정, 셀프 체크, TEST 점수·출제 기록, 오답 노트, 완벽한 문제 기록이 모두 사라지고 되돌릴 수 없어요.", yes: "모두 지우기", no: "취소" })) { S.it = {}; S.q = {}; S.log = {}; delete S.test; S.tests = {}; S.seen = {}; S.wq = {}; S.wqRuns = []; S.qm = {}; S.cov = {}; delete S.cur; S.resetAt = Date.now(); save(); toc(); toast("기록을 지웠어요"); }
 };
 document.addEventListener("keydown", e => {
   if (!$("#sheet").hidden || e.isComposing || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
