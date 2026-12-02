@@ -309,6 +309,7 @@ p { margin: 0; text-wrap: pretty; }
 
 /* ───── 외울 값 총정리 ───── */
 .vh { padding: 6px 2px 4px; }
+.syncnote { margin: 22px 2px 0; text-align: center; font-size: 12px; color: var(--muted); }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 0; }
 .stat { display: grid; gap: 2px; padding: 12px 12px 11px; border-radius: 14px; background: var(--box); }
 .stat small { font-size: 11.5px; font-weight: 700; color: var(--label); }
@@ -448,6 +449,7 @@ p { margin: 0; text-wrap: pretty; }
     <h2 class="hh">파트</h2>
     <nav class="ptiles" id="toc" aria-label="파트"></nav>
     <button class="qk wide" id="go-values"><small>시험 직전</small><b>외울 값 총정리</b><span id="vals-sub"></span></button>
+    <p class="syncnote" data-sync></p>
     <div class="foot"><button class="linkbtn" id="reset">기록 초기화</button></div>
   </section>
 
@@ -483,7 +485,7 @@ p { margin: 0; text-wrap: pretty; }
   <!-- 점수 기록 -->
   <section class="view" id="v-scores" hidden>
     <div class="topbar"><button class="back" data-back><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>홈</button></div>
-    <div class="vh"><h1>점수 기록</h1><p>TEST별로 최근 30회까지 저장돼요. 회차를 누르면 틀린 문제가 보여요.</p></div>
+    <div class="vh"><h1>점수 기록</h1><p>TEST별로 최근 30회까지 저장돼요. 회차를 누르면 틀린 문제가 보여요.</p><p data-sync></p></div>
     <div class="cats" id="stabs" role="tablist" aria-label="TEST 종류"></div>
     <div id="sbody"></div>
   </section>
@@ -528,7 +530,82 @@ try {
   if (raw) S = Object.assign(S, JSON.parse(raw));
   else { const o = JSON.parse(localStorage.getItem("rmstudy.v1") || "null"); if (o) ["exam", "mode", "vmode", "tip"].forEach(k => { if (o[k] != null) S[k] = o[k]; }); }
 } catch (e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+/* 계정 저장: 브라우저 저장소는 앱·브라우저·기기마다 따로이고 지워질 수 있어서,
+   Claude에 로그인해 열면 같은 기록을 계정(나만 보는 공간)에도 보관하고 열 때 합친다.
+   나눠 담는 이유: 문서 하나가 256KB를 넘을 수 없어 외운 기록과 TEST 종류별 기록을 따로 둔다. */
+const PARTS = ["state", "main", "rec", "sl", "km"];
+const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd"].includes(n))) : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
+const SYNC = { db: null, uid: null, on: false, snap: {}, dirty: new Set(), busy: {}, timer: 0, status: "local" };
+PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
+const save = () => {
+  S.upd ||= {};
+  for (const k of PARTS) { const j = JSON.stringify(partOf(k)); if (j !== SYNC.snap[k]) { SYNC.snap[k] = j; S.upd[k] = Date.now(); SYNC.dirty.add(k); } }
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+  if (SYNC.on) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncFlush, 1500); }
+};
+const syncDoc = k => SYNC.db.doc(`data/users/${SYNC.uid}/rmtest-${k}`);
+async function syncFlush() {
+  if (!SYNC.on) return;
+  for (const k of [...SYNC.dirty]) {
+    if (SYNC.busy[k]) continue; // 같은 문서는 한 번에 하나씩
+    SYNC.dirty.delete(k);
+    const j = SYNC.snap[k];
+    if (j.length > 240000) { SYNC.status = "big"; syncShow(); continue; } // 너무 크면 이 기기에만
+    SYNC.busy[k] = true;
+    try { await syncDoc(k).set({ v: 1, upd: S.upd?.[k] || Date.now(), j }); SYNC.status = "cloud"; }
+    catch (e) {
+      const c = e?.code;
+      if (c === "unavailable" || c === "resource_exhausted") { SYNC.dirty.add(k); clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncFlush, 4000 + Math.random() * 3000); }
+      else if (c === "quota_exceeded") SYNC.status = "full";
+      else { SYNC.on = false; SYNC.status = "local"; } // 쓸 권한이 없는 보기 등: 이번 방문은 이 기기에만
+    }
+    SYNC.busy[k] = false;
+    if (SYNC.dirty.has(k) && SYNC.on) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncFlush, 800); }
+  }
+  syncShow();
+}
+// TEST 기록 합치기: 회차는 시각으로 합치고(다른 기기에서 푼 것도 남게), 최고·횟수는 큰 쪽
+function mergeTest(a, b) {
+  if (!a && !b) return null; a ||= {}; b ||= {}; // 한쪽이 비어도 초기화 시각 이전 기록은 걸러야 함
+  const seen = new Set(), cut = S.resetAt || 0, hist = [...(a.hist || []), ...(b.hist || [])].filter(r => r && r.ts > cut && !seen.has(r.ts) && seen.add(r.ts)).sort((x, y) => x.ts - y.ts).slice(-30);
+  const done = hist.filter(r => !r.part), lastRun = done[done.length - 1];
+  const old = x => (x?.hist || []).some(r => r.ts <= cut) || (!x?.hist?.length && cut); // 초기화 전에 쌓인 숫자는 버린다
+  const A = old(a) ? { runs: 0, best: 0 } : a, B = old(b) ? { runs: 0, best: 0 } : b;
+  return { ...A, ...B, runs: Math.max(A.runs || 0, B.runs || 0, done.length), best: Math.max(A.best || 0, B.best || 0, ...done.map(r => r.pct)), last: lastRun ? lastRun.pct : (B.last ?? A.last), hist };
+}
+async function syncStart() {
+  try {
+    if (!window.claude?.use) return syncShow();
+    const [db, user] = await Promise.all([claude.use("db"), claude.use("user")]);
+    const uid = await user?.id?.();
+    if (!db || !uid) return syncShow();
+    SYNC.db = db; SYNC.uid = uid;
+    const snaps = await Promise.all(PARTS.map(k => syncDoc(k).get().catch(() => null)));
+    S.upd ||= {}; S.tests ||= {}; S.seen ||= {};
+    PARTS.forEach((k, i) => {
+      const sn = snaps[i]; if (!sn?.exists) { SYNC.dirty.add(k); return; }
+      const d = sn.data(); let c; try { c = JSON.parse(d.j); } catch (e) { return; }
+      const cloudNewer = (d.upd || 0) > (S.upd[k] || 0);
+      if (k === "state") { if (cloudNewer) { Object.assign(S, c); S.upd.state = d.upd; } else SYNC.dirty.add(k); }
+      else {
+        const merged = mergeTest(S.tests[k], c.test); if (merged) S.tests[k] = merged;
+        if (cloudNewer) S.seen[k] = c.seen || []; // 출제 기록은 더 최근 쪽
+        S.upd[k] = Math.max(S.upd[k] || 0, d.upd || 0);
+        if (JSON.stringify(partOf(k)) !== d.j) SYNC.dirty.add(k);
+      }
+    });
+    PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    SYNC.on = true; SYNC.status = "cloud";
+    if (curView === "v-toc") toc(); else if (curView === "v-scores") renderScores();
+    syncShow(); syncFlush();
+  } catch (e) { syncShow(); }
+}
+function syncShow() {
+  const t = { cloud: "기록이 Claude 계정에도 저장돼요. 다른 기기·앱에서 열어도 이어져요.", local: "기록은 이 기기의 이 브라우저(앱)에만 저장돼요.", full: "계정 저장 공간이 가득 차 이 기기에만 저장 중이에요.", big: "기록이 커서 일부는 이 기기에만 저장돼요." }[SYNC.status];
+  document.querySelectorAll("[data-sync]").forEach(el => el.textContent = t);
+}
+addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden" && SYNC.on) { clearTimeout(SYNC.timer); syncFlush(); } });
 
 /* ───── 날짜 · 간격 반복 ───── */
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1000,10 +1077,10 @@ function openScores(mode) { SC_MODE = mode || SC_MODE; SC_OPEN = -1; SC_SEL = -1
 function renderScores() {
   const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM" };
   $("#stabs").innerHTML = Object.keys(TESTS).map(m => `<button role="tab" data-sm="${m}" aria-pressed="${m === SC_MODE}" aria-selected="${m === SC_MODE}">${SHORT[m]}</button>`).join("");
-  const T = testRec(SC_MODE), H = T.hist || [];
-  if (!T.runs) { $("#sbody").innerHTML = `<div class="sempty">아직 ${esc(TESTS[SC_MODE])} 기록이 없어요.<button class="btn ink" data-start="${SC_MODE}">${esc(TESTS[SC_MODE])} 시작</button></div>`; return; }
+  const T = testRec(SC_MODE), ALLH = T.hist || [], H = ALLH.filter(r => !r.part);
+  if (!T.runs && !ALLH.length) { $("#sbody").innerHTML = `<div class="sempty">아직 ${esc(TESTS[SC_MODE])} 기록이 없어요.<button class="btn ink" data-start="${SC_MODE}">${esc(TESTS[SC_MODE])} 시작</button></div>`; return; }
   const last5 = H.slice(-5), avg = last5.length ? Math.round(last5.reduce((a, r) => a + r.pct, 0) / last5.length) : T.last;
-  const stats = `<div class="stats"><div class="stat"><small>최근</small><b>${T.last}<em>점</em></b></div><div class="stat"><small>최고</small><b>${T.best}<em>점</em></b></div><div class="stat"><small>최근 ${Math.max(last5.length, 1)}회 평균</small><b>${avg}<em>점</em></b></div></div>`;
+  const stats = !T.runs ? "" : `<div class="stats"><div class="stat"><small>최근</small><b>${T.last}<em>점</em></b></div><div class="stat"><small>최고</small><b>${T.best}<em>점</em></b></div><div class="stat"><small>최근 ${Math.max(last5.length, 1)}회 평균</small><b>${avg}<em>점</em></b></div></div>`;
   let chart = "";
   if (H.length) {
     const R = H.slice(-20), off = H.length - R.length, sel = SC_SEL >= 0 ? SC_SEL : H.length - 1, sr = H[sel];
@@ -1015,20 +1092,20 @@ function renderScores() {
         <div class="bars">${R.map((r, k) => { const i = off + k; return `<button data-bar="${i}" class="${i === H.length - 1 ? "last" : ""}" aria-pressed="${i === sel}" aria-label="${i + 1}회차 ${r.pct}점"><i style="height:${Math.max(r.pct, 1)}%"></i>${i === sel ? `<em style="bottom:calc(${Math.max(r.pct, 1)}% + 3px)">${r.pct}</em>` : ""}${k === 0 || i === H.length - 1 ? `<span class="xb">${i + 1}회</span>` : ""}</button>`; }).join("")}</div>
       </div></div>`;
   }
-  const rows = H.map((r, i) => ({ r, i })).reverse().map(({ r, i }) => {
-    const prev = H[i - 1], d = prev ? r.pct - prev.pct : null;
-    const open = SC_OPEN === i;
-    return `<button class="sr" data-run="${i}" aria-expanded="${open}"><b>${i + 1}회차</b><small>${esc(fmtTs(r.ts))} · 틀린 문제 ${r.n - r.ok}개</small><span class="pc">${r.pct}점<small>${r.ok}/${r.n}${d != null ? ` · ${d > 0 ? "+" + d : d < 0 ? "−" + -d : "±0"}` : ""}</small></span></button>` +
+  const rows = ALLH.map((r, j) => ({ r, j })).reverse().map(({ r, j }) => {
+    const i = H.indexOf(r), prev = i > 0 ? H[i - 1] : null, d = !r.part && prev ? r.pct - prev.pct : null;
+    const open = SC_OPEN === j;
+    return `<button class="sr" data-run="${j}" aria-expanded="${open}"><b>${r.part ? "중단" : `${i + 1}회차`}</b><small>${esc(fmtTs(r.ts))} · ${r.part ? `${r.n}문제까지 풀고 그만둠 · ` : ""}틀린 문제 ${r.n - r.ok}개</small><span class="pc">${r.part ? `${r.ok}/${r.n}` : `${r.pct}점`}<small>${r.part ? "점수에 안 들어감" : `${r.ok}/${r.n}${d != null ? ` · ${d > 0 ? "+" + d : d < 0 ? "−" + -d : "±0"}` : ""}`}</small></span></button>` +
       (open ? `<div class="sw">${r.w.length ? r.w.map(([id, q, a]) => `<button data-go="${esc(id)}"><b>${esc(q)}</b><span>${esc(a)}</span></button>`).join("") : "<p>모두 맞혔어요.</p>"}</div>` : "");
   }).join("");
-  const older = T.runs > H.length ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
+  const older = T.runs > H.length && H.length < 30 ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
   $("#sbody").innerHTML = stats + chart + (rows ? `<div class="slist">${rows}</div>` : "") + older;
 }
 $("#stabs").onclick = e => { const b = e.target.closest("[data-sm]"); if (b) { SC_MODE = b.dataset.sm; SC_OPEN = -1; SC_SEL = -1; renderScores(); } };
 $("#sbody").onclick = e => {
   const st = e.target.closest("[data-start]"); if (st) { startTest(st.dataset.start); return; }
   const bar = e.target.closest("[data-bar]"); if (bar) { SC_SEL = +bar.dataset.bar; renderScores(); return; }
-  const run = e.target.closest("[data-run]"); if (run) { const i = +run.dataset.run; SC_OPEN = SC_OPEN === i ? -1 : i; SC_SEL = i; const y = scrollY; renderScores(); scrollTo(0, y); return; }
+  const run = e.target.closest("[data-run]"); if (run) { const j = +run.dataset.run, r = (testRec(SC_MODE).hist || [])[j]; SC_OPEN = SC_OPEN === j ? -1 : j; if (r && !r.part) SC_SEL = (testRec(SC_MODE).hist || []).filter(x => !x.part).indexOf(r); const y = scrollY; renderScores(); scrollTo(0, y); return; }
   const go = e.target.closest("[data-go]"); if (go) { const it = byItem[go.dataset.go]; if (it) openUnit(it.u, it.id); }
 };
 $("#go-scores").onclick = () => openScores("main");
@@ -1064,7 +1141,13 @@ $("#go-values").onclick = () => { show("v-values"); values(); };
 document.querySelectorAll("[data-back]").forEach(b => b.onclick = () => { show("v-toc", true); toc(); });
 $("#check-back").onclick = async () => {
   if (CK?.test) {
-    if (CK.i < CK.list.length && CK.res.length && !(await sheet({ title: "TEST를 그만할까요?", desc: `${CK.res.length}문제까지 풀었어요. 그만두면 이번 TEST는 저장되지 않아요.`, yes: "그만하기", no: "계속 풀기" }))) return;
+    if (CK.i < CK.list.length && CK.res.length && !(await sheet({ title: "TEST를 그만할까요?", desc: `${CK.res.length}문제까지 풀었어요. 그만두면 점수 기록에 '중단'으로 남고, 최근·최고 점수에는 들어가지 않아요.`, yes: "그만하기", no: "계속 풀기" }))) return;
+    if (CK.i < CK.list.length && CK.res.length) {
+      const n = CK.res.length, ok = CK.res.filter(Boolean).length, T = testRec(CK.mode || "main");
+      (T.hist ||= []).push({ ts: Date.now(), ok, n, pct: Math.round(ok / n * 100), part: true, w: CK.list.slice(0, n).filter((_, k) => !CK.res[k]).map(x => [x.q.it.id, x.q.q, x.q.opts[x.q.a]]) });
+      if (T.hist.length > 30) T.hist.splice(0, T.hist.length - 30);
+      save();
+    }
     show("v-toc", true); toc(); return;
   }
   show("v-unit"); renderUnit();
@@ -1088,7 +1171,7 @@ $("#dday") && ($("#dday").onclick = async () => {
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v)) { S.exam = v; save(); toc(); toast("시험일을 바꿨어요"); }
 });
 $("#reset").onclick = async () => {
-  if (await sheet({ title: "기록을 모두 지울까요?", desc: "외운 항목, 복습 일정, 셀프 체크, TEST 점수와 출제 기록이 모두 사라지고 되돌릴 수 없어요.", yes: "모두 지우기", no: "취소" })) { S.it = {}; S.q = {}; S.log = {}; delete S.test; S.tests = {}; S.seen = {}; save(); toc(); toast("기록을 지웠어요"); }
+  if (await sheet({ title: "기록을 모두 지울까요?", desc: "외운 항목, 복습 일정, 셀프 체크, TEST 점수와 출제 기록이 모두 사라지고 되돌릴 수 없어요.", yes: "모두 지우기", no: "취소" })) { S.it = {}; S.q = {}; S.log = {}; delete S.test; S.tests = {}; S.seen = {}; S.resetAt = Date.now(); save(); toc(); toast("기록을 지웠어요"); }
 };
 document.addEventListener("keydown", e => {
   if (!$("#sheet").hidden || e.isComposing || e.target.tagName === "TEXTAREA" || e.target.tagName === "INPUT") return;
@@ -1102,6 +1185,8 @@ document.addEventListener("keydown", e => {
 });
 
 toc();
+syncShow();
+syncStart();
 </script>
 </body>
 </html>
