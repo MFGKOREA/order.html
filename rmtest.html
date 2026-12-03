@@ -393,7 +393,8 @@ p { margin: 0; text-wrap: pretty; }
 .qmeta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 12px; }
 .qmeta .var { color: var(--or-text); }
 .qimg { margin: 0 0 14px; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--line) 45%, var(--paper)); }
-.qimg img { display: block; width: 100%; max-height: 260px; object-fit: contain; }
+/* 메뉴 사진은 원본이 작다(약 200px). 화면 폭까지 늘리면 흐려지므로 원본의 1.15배까지만 키운다 (onload에서 폭 지정) */
+.qimg img { display: block; width: auto; max-width: 100%; max-height: 260px; margin: 0 auto; object-fit: contain; }
 .qtext { font-size: 19px; font-weight: 800; line-height: 1.5; letter-spacing: -0.035em; color: var(--ink); margin-bottom: 18px; }
 .opts { display: grid; gap: 8px; }
 .opt { display: grid; grid-template-columns: 26px minmax(0,1fr); align-items: center; gap: 12px; width: 100%; border-radius: 13px; padding: 13px 14px; min-height: 54px; font-size: 15px; font-weight: 600; line-height: 1.45; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
@@ -1009,7 +1010,7 @@ function askQ(first) {
   const body = d.type === "mc"
     ? `<div class="opts">${qs_.order.map((oi, k) => `<button class="opt" data-oi="${oi}" aria-pressed="false"><span class="n">${k + 1}</span><span>${esc(d.opts[oi])}</span></button>`).join("")}</div>`
     : `<div class="sa"><textarea id="ans" placeholder="떠오르는 내용을 적어 보세요" enterkeyhint="done"></textarea><p>핵심 키워드 ${d.need}개 이상이면 맞힌 걸로 봐요.</p></div>`;
-  $("#check").innerHTML = `<div class="qcard${first ? "" : " enter"}"><div class="qmeta"><span>${CK.i + 1} / ${CK.list.length} · ${d.type === "mc" ? "고르기" : "적어 보기"}</span>${x.v ? '<span class="var">바뀐 문제</span>' : x.q?.lab ? `<span class="var">${esc(x.q.lab)}</span>` : ""}</div>${d.img ? `<figure class="qimg"><img src="rm-img/${esc(d.img)}" alt="문제 사진" decoding="async"></figure>` : ""}<h2 class="qtext">${esc(d.q)}</h2>${d.ctx ? `<p class="qctx">${d.ctx}</p>` : ""}${body}<div class="qact" id="qact"><button class="btn ghost" id="q-skip">모르겠어요</button><button class="btn ink" id="q-check" disabled>확인</button></div></div>`;
+  $("#check").innerHTML = `<div class="qcard${first ? "" : " enter"}"><div class="qmeta"><span>${CK.i + 1} / ${CK.list.length} · ${d.type === "mc" ? "고르기" : "적어 보기"}</span>${x.v ? '<span class="var">바뀐 문제</span>' : x.q?.lab ? `<span class="var">${esc(x.q.lab)}</span>` : ""}</div>${d.img ? `<figure class="qimg"><img src="rm-img/${esc(d.img)}" alt="문제 사진" decoding="async" onload="this.style.width=Math.min(this.naturalWidth*1.15,this.parentNode.clientWidth)+'px'"></figure>` : ""}<h2 class="qtext">${esc(d.q)}</h2>${d.ctx ? `<p class="qctx">${d.ctx}</p>` : ""}${body}<div class="qact" id="qact"><button class="btn ghost" id="q-skip">모르겠어요</button><button class="btn ink" id="q-check" disabled>확인</button></div></div>`;
   document.querySelectorAll(".opt").forEach(b => b.onclick = () => { if (qs_.done) return; qs_.sel = +b.dataset.oi; document.querySelectorAll(".opt").forEach(o => o.setAttribute("aria-pressed", o === b)); $("#q-check").disabled = false; });
   const ta = $("#ans");
   if (ta) {
