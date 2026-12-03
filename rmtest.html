@@ -1245,17 +1245,19 @@ function buildTest(mode, qs, used) {
     drawRR([P.filter(e => byItem[e.id].u !== "02" && !e.tag), P.filter(e => byItem[e.id].u === "02" && !e.tag)], TEST_N, qs, used);
   } else if (mode === "km") {
     // 작년 KM 주제 + 최근 KM 시험에 나온 주제(km 표시). 시험에 거의 안 나오는 문제(lo: ROR·BV 배점 등)는 뺀다
-    const kmPool = k => ALLQ.filter(e => !e.lo && ((k.ids.includes(e.id) && !e.tag) || (k.t === "셀프라이프" && /^sl-/.test(e.tag || ""))));
+    const kmPool = k => ALLQ.filter(e => !e.lo && ((k.ids.includes(e.id) && (!e.tag || (k.soon && e.tag === "photo"))) ||(k.t === "셀프라이프" && /^sl-/.test(e.tag || ""))));
     const kmTopics = [...(D.km || []), ...(D.hot || []).filter(h => h.km)];
     drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제", { unit: 5, num: 12, blank: 3, qty: 3, "sl-calc": 3, "sl-order": 1, "sl-pick": 2 }, true);
     drawRR(kmTopics.map(kmPool), TEST_N, qs, used, "KM 기출 주제", {}, true); // 문제 수가 적어 모양 제한은 풀고 채움
   } else {
     const caps = { unit: 2, num: 18, blank: 3, qty: 3, slv: 3, photo: 1, "rec-photo": 1, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
-    const hotPool = h => ALLQ.filter(e => !e.lo && ((h.ids.includes(e.id) && !e.tag) || (e.tag && h.tags.includes(e.tag))));
+    // 출제 예고 주제(soon)는 그 주제의 사진 문제도 함께 쓴다
+    const hotPool = h => ALLQ.filter(e => !e.lo && ((h.ids.includes(e.id) && (!e.tag || (h.soon && e.tag === "photo"))) || (e.tag && h.tags.includes(e.tag))));
     // 최근 기출 주제는 매번 전부 내지 않고, 가장 오래 안 나온 주제부터 4개씩 돌아가며 1문제씩 (나머지는 전체 범위에서 고루)
+    // 출제 예고 주제(soon)는 돌리지 않고 매 회 1문제씩 꼭 낸다
     S.hotLast ||= {};
-    const HOT_N = 4, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h) })).filter(t => t.pool.length);
-    const pick = shuffle(topics).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, HOT_N);
+    const HOT_N = 4, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h), soon: h.soon })).filter(t => t.pool.length);
+    const pick = [...topics.filter(t => t.soon), ...shuffle(topics.filter(t => !t.soon)).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, HOT_N)];
     const before = qs.length;
     drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "최근 기출 주제", { ...caps, unit: 3 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
