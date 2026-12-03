@@ -582,25 +582,26 @@ try {
 /* 계정 저장: 브라우저 저장소는 앱·브라우저·기기마다 따로이고 지워질 수 있어서,
    Claude에 로그인해 열면 같은 기록을 계정(나만 보는 공간)에도 보관하고 열 때 합친다.
    나눠 담는 이유: 문서 하나가 256KB를 넘을 수 없어 외운 기록과 TEST 종류별 기록을 따로 둔다. */
-const PARTS = ["state", "wq", "qm", "main", "rec", "sl", "km", "wrong"];
-const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq", "qm"].includes(n))) : k === "wq" ? { wq: S.wq || {} } : k === "qm" ? { qm: S.qm || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
+// 풀던 TEST(cur)는 따로 둔다: 큰 state 문서가 늦게 올라가거나 막혀도 풀던 TEST만은 바로 올라가게
+const PARTS = ["cur", "state", "wq", "qm", "main", "rec", "sl", "km", "wrong"];
+const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq", "qm", "cur"].includes(n))) : k === "cur" ? { cur: S.cur || null } : k === "wq" ? { wq: S.wq || {} } : k === "qm" ? { qm: S.qm || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
 const SYNC = { db: null, uid: null, on: false, snap: {}, dirty: new Set(), busy: {}, timer: 0, status: "local" };
 PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
 const save = () => {
   S.upd ||= {};
   for (const k of PARTS) { const j = JSON.stringify(partOf(k)); if (j !== SYNC.snap[k]) { SYNC.snap[k] = j; S.upd[k] = Date.now(); SYNC.dirty.add(k); } }
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
-  if (SYNC.on) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncFlush, 1500); }
+  if (SYNC.on) { clearTimeout(SYNC.timer); SYNC.timer = setTimeout(syncFlush, SYNC.dirty.has("cur") ? 300 : 1500); } // 풀던 TEST는 답할 때마다 곧바로
 };
 const syncDoc = k => SYNC.db.doc(`data/users/${SYNC.uid}/rmtest-${k}`);
 async function syncFlush() {
   if (!SYNC.on) return;
   for (const k of [...SYNC.dirty]) {
-    if (SYNC.busy[k]) continue; // 같은 문서는 한 번에 하나씩
+    if (SYNC.busy[k] && Date.now() - SYNC.busy[k] < 15000) continue; // 같은 문서는 한 번에 하나씩 (응답 없이 15초 넘게 걸린 요청은 버리고 다시 보낸다: 안 그러면 그 문서는 영영 안 올라감)
     SYNC.dirty.delete(k);
     const j = SYNC.snap[k];
     if (j.length > 240000) { SYNC.status = "big"; syncShow(); continue; } // 너무 크면 이 기기에만
-    SYNC.busy[k] = true;
+    SYNC.busy[k] = Date.now();
     try { await syncDoc(k).set({ v: 1, upd: S.upd?.[k] || Date.now(), j }); SYNC.status = "cloud"; }
     catch (e) {
       const c = e?.code;
@@ -635,7 +636,8 @@ async function syncStart() {
       const sn = snaps[i]; if (!sn?.exists) { SYNC.dirty.add(k); return; }
       const d = sn.data(); let c; try { c = JSON.parse(d.j); } catch (e) { return; }
       const cloudNewer = (d.upd || 0) > (S.upd[k] || 0);
-      if (k === "state") { if (cloudNewer) { Object.assign(S, c); S.upd.state = d.upd; } else SYNC.dirty.add(k); }
+      if (k === "state") { delete c.cur; if (cloudNewer) { Object.assign(S, c); S.upd.state = d.upd; } else SYNC.dirty.add(k); }
+      else if (k === "cur") { if (cloudNewer) { if (c.cur) S.cur = c.cur; else delete S.cur; S.upd.cur = d.upd; } else SYNC.dirty.add(k); }
       else if (k === "qm") { // 문제별 정답 기록도 문제마다 더 최근 쪽
         S.qm ||= {}; const cut = S.resetAt || 0;
         for (const [key, v] of Object.entries(c.qm || {})) if ((v.t || 0) > cut && (!S.qm[key] || (v.t || 0) > (S.qm[key].t || 0))) S.qm[key] = v;
