@@ -394,6 +394,8 @@ p { margin: 0; text-wrap: pretty; }
 @keyframes qin { from { opacity: 0; transform: translateX(22px); } }
 .qmeta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 12px; }
 .qmeta .var { color: var(--or-text); }
+.qmeta .qtags { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.qmeta .star { padding: 2px 8px; border-radius: 999px; background: var(--or-soft); color: var(--or-text); white-space: nowrap; }
 .qimg { margin: 0 0 14px; border-radius: 12px; overflow: hidden; background: color-mix(in srgb, var(--line) 45%, var(--paper)); }
 /* 메뉴 사진은 원본이 작다(약 200px). 화면 폭까지 늘리면 흐려지므로 원본의 1.15배까지만 키운다 (onload에서 폭 지정) */
 .qimg img { display: block; width: auto; max-width: 100%; max-height: 260px; margin: 0 auto; object-fit: contain; }
@@ -793,7 +795,7 @@ function toc() {
 
   const tot = ITEMS.length, k = { 2: 0, 1: 0, 0: 0 };
   ITEMS.forEach(i => { const r = stOf(i.id); if (r != null) k[r]++; });
-  $("#km-sub").textContent = D.km ? `최근 기출 ${(D.hot || []).length}주제 · 작년 KM ${D.km.length}주제` : "";
+  $("#km-sub").textContent = D.km ? `RM 기출 ${(D.hot || []).length}주제 · 작년 KM ${D.km.length}주제` : "";
   $("#go-km").hidden = !D.km;
   document.querySelectorAll("[data-score]").forEach(el => { const T = testRec(el.dataset.score); el.textContent = T.runs ? `최근 ${T.last}점 · 최고 ${T.best}점` : `${N_OF(el.dataset.score)}문제`; });
 
@@ -874,8 +876,8 @@ function renderKM() {
   S.iv ||= {};
   $("#unit").innerHTML = `
     <header class="uh"><div class="top"><div class="num"><small>KM TEST</small><b>기출</b></div><h1>기출 주제 모음</h1></div></header>
-    <p class="howto">최근 기출 주제는 TEST 50에 주제마다 1문제씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
-    ${(D.hot || []).length ? `<div class="field-h"><span class="pill">최근</span><b>최근 기출 주제 ${D.hot.length}개</b></div>
+    <p class="howto">RM 기출 주제는 TEST 50에 회마다 6개 주제씩 돌아가며 나오고 ★ 표시가 붙어요. 출제 예고 주제는 회마다 2개씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
+    ${(D.hot || []).length ? `<div class="field-h"><span class="pill">★</span><b>RM 기출 · 출제 예고 주제 ${D.hot.length}개</b></div>
     <ol class="items">${D.hot.map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length ? k.ids.length + "항목" : k.tags.length ? "계산·짝짓기 문제" : ""}</small>${k.miss ? `<small class="miss">${esc(k.miss)}</small>` : ""}${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + k.ids.map(id => byItem[id]).filter(Boolean).filter(it => !it.g).map(itemHTML).join("") + (k.ids.some(id => byItem[id]?.g) ? [...new Set(k.ids.map(id => byItem[id]?.g).filter(Boolean))].map(g => `<button class="klink" data-u="${byItem[k.ids.find(id => byItem[id]?.g === g)].u}">${esc(D.recipes[g]?.s || g)} 레시피 보기</button>`).join("") : "")).join("")}</ol>` : ""}
     <div class="field-h"><span class="pill">작년</span><b>작년 KM 시험 출제 주제</b></div>
     <ol class="items" id="items">${(D.km || []).map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length}항목</small>${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + k.ids.map(id => byItem[id]).filter(Boolean).map(itemHTML).join("")).join("")}</ol>
@@ -1014,7 +1016,7 @@ function askQ(first) {
   const body = d.type === "mc"
     ? `<div class="opts">${qs_.order.map((oi, k) => `<button class="opt" data-oi="${oi}" aria-pressed="false"><span class="n">${k + 1}</span><span>${esc(d.opts[oi])}</span></button>`).join("")}</div>`
     : `<div class="sa"><textarea id="ans" placeholder="떠오르는 내용을 적어 보세요" enterkeyhint="done"></textarea><p>핵심 키워드 ${d.need}개 이상이면 맞힌 걸로 봐요.</p></div>`;
-  $("#check").innerHTML = `<div class="qcard${first ? "" : " enter"}"><div class="qmeta"><span>${CK.i + 1} / ${CK.list.length} · ${d.type === "mc" ? "고르기" : "적어 보기"}</span>${x.v ? '<span class="var">바뀐 문제</span>' : x.q?.lab ? `<span class="var">${esc(x.q.lab)}</span>` : ""}</div>${d.img ? `<figure class="qimg"><img src="rm-img/${esc(d.img)}" alt="문제 사진" decoding="async" onload="this.style.width=Math.min(this.naturalWidth*1.15,this.parentNode.clientWidth)+'px'"></figure>` : ""}<h2 class="qtext">${esc(d.q)}</h2>${d.ctx ? `<p class="qctx">${d.ctx}</p>` : ""}${body}<div class="qact" id="qact"><button class="btn ghost" id="q-skip">모르겠어요</button><button class="btn ink" id="q-check" disabled>확인</button></div></div>`;
+  $("#check").innerHTML = `<div class="qcard${first ? "" : " enter"}"><div class="qmeta"><span>${CK.i + 1} / ${CK.list.length} · ${d.type === "mc" ? "고르기" : "적어 보기"}</span><span class="qtags">${CK.test && CK.mode === "main" && x.q?.star ? `<span class="star">${esc(x.q.star)}</span>` : ""}${x.v ? '<span class="var">바뀐 문제</span>' : x.q?.lab ? `<span class="var">${esc(x.q.lab)}</span>` : ""}</span></div>${d.img ? `<figure class="qimg"><img src="rm-img/${esc(d.img)}" alt="문제 사진" decoding="async" onload="this.style.width=Math.min(this.naturalWidth*1.15,this.parentNode.clientWidth)+'px'"></figure>` : ""}<h2 class="qtext">${esc(d.q)}</h2>${d.ctx ? `<p class="qctx">${d.ctx}</p>` : ""}${body}<div class="qact" id="qact"><button class="btn ghost" id="q-skip">모르겠어요</button><button class="btn ink" id="q-check" disabled>확인</button></div></div>`;
   document.querySelectorAll(".opt").forEach(b => b.onclick = () => { if (qs_.done) return; qs_.sel = +b.dataset.oi; document.querySelectorAll(".opt").forEach(o => o.setAttribute("aria-pressed", o === b)); $("#q-check").disabled = false; });
   const ta = $("#ans");
   if (ta) {
@@ -1060,7 +1062,7 @@ function nextQ() {
 }
 
 /* ───── TEST: 검증된 문제 은행(D.tq)에서 매번 새로 50문제 ─────
-   main: 최근 기출 주제마다 1문제 + 나머지는 파트별로 고르게
+   main: 기출 주제 8개(RM 기출 6 · 출제 예고 2)를 돌아가며 1문제씩 + 나머지는 파트별로 고르게
    rec: 레시피(라인·프렙·레시피 변경)  sl: Shelf Life(값·날짜 계산·순서)  km: 작년 KM 기출 주제 */
 const TEST_N = 50;
 // KM TEST는 작년 기출 주제 문제(약 280묶음)뿐이라 50문제씩이면 5회 안에 겹칠 수밖에 없어 30문제로 낸다
@@ -1119,7 +1121,7 @@ function makeQ(e, lab) {
   const opts = shuffle([e.a, ...shuffle(e.d).slice(0, 3)]);
   const ctx = e.ctx ? esc(e.ctx).replace("\u0001", "<b>(　　)</b>") : "";
   const variant = !lab && !e.dyn && !MASTER.has(ekey(e)) && ((e.c != null && MASTER_C.has(e.c)) || MASTER_I.has(e.id)); // 완벽한 문제와 같은 내용을 다르게 묻는 문제
-  return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), img: e.img, exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || (!e.dyn && DUE.has(ekey(e)) ? "복습" : variant ? "변형 문제" : ""), c: e.c, dyn: e.dyn };
+  return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), img: e.img, exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || (!e.dyn && DUE.has(ekey(e)) ? "복습" : variant ? "변형 문제" : ""), c: e.c, dyn: e.dyn, star: e.dyn ? "" : hotTagOf(e) };
 }
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
@@ -1133,6 +1135,10 @@ const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h *
 // 묶음(c): 같은 항목의 다른 빈칸, 다른 단원에 또 있는 같은 내용(예: 공지와 레시피의 같은 정량)을 한 문제로 친다
 const seenKey = e => e.tag ? "t" + hashStr(e.q + "|" + e.a) : e.c != null ? "c" + e.c : "i" + e.id;
 let BLOCK = new Set();
+// 기출 주제 항목 → TEST에서 ★ 표시
+const HOT_IDS = (() => { let m = null; return () => { if (m) return m; m = new Map(); (D.hot || []).forEach(h => h.ids.forEach(id => { if (!m.has(id) || h.soon) m.set(id, h.soon ? "★ 출제 예고" : h.km ? "★ KM 기출" : "★ RM 기출"); })); return m; }; })();
+const hotTagOf = e => { if (e.tag && e.tag !== "photo") { const h = (D.hot || []).find(h => h.tags.includes(e.tag)); return h ? (h.soon ? "★ 출제 예고" : h.km ? "★ KM 기출" : "★ RM 기출") : ""; } return HOT_IDS().get(e.id) || ""; };
+const KEY2ID = (() => { let m = null; return () => m ||= new Map(ALLQ.filter(e => !e.tag).map(e => [seenKey(e), e.id])); })();
 // 예전 기록은 항목 번호(i+id)로 남아 있어, 그 항목이 속한 묶음 키로도 막는다
 const oldKey = k => k[0] === "i" && TQ[k.slice(1)] ? [k, ...TQ[k.slice(1)].filter(e => e.c != null).map(e => "c" + e.c)] : [k];
 // 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
@@ -1150,7 +1156,7 @@ function drawRR(groups, n, out, used, lab, caps = {}, fresh = false) {
     progress = false;
     for (const g of shuffle(gs)) {
       if (out.length >= n) break;
-      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); /* 같은 품목 날짜 계산·같은 묶음은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || (EXCL && MASTER.has(ekey(e))) || !allow(e)) continue;
+      for (let k = g.length - 1; k >= 0; k--) { const e = g[k]; const key = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); /* 같은 품목 날짜 계산·같은 묶음은 한 회차에 하나만 */ if (used.has(key) || (!e.tag && used.has(e.id))) { g.splice(k, 1); continue; } if (BLOCK.has(seenKey(e)) || (!e.tag && BLOCK.has("id:" + e.id)) || (EXCL && MASTER.has(ekey(e))) || !allow(e)) continue;
         g.splice(k, 1); used.add(key); if (!e.tag) used.add(e.id); const q = makeQ(e, lab); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); out.push(q); progress = true; break; }
     }
   }
@@ -1166,6 +1172,8 @@ function startTest(mode = "main") {
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
   else for (let lvl = mode === "wrong" ? 0 : RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
     BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat().flatMap(oldKey));
+    // 같은 항목을 다른 말로 묻는 문제(묶음이 다름)도 지난 회차에 나왔으면 막는다
+    if (mode === "main") for (const k of [...BLOCK]) { const id = KEY2ID().get(k); if (id) BLOCK.add("id:" + id); }
     if (lvl === 0) BLOCK = new Set();
     buildTest(mode, qs, used);
     if (lvl === 0 && qs.length < N_OF(mode) && EXCL) { EXCL = false; buildTest(mode, qs, used); } // 완벽한 문제밖에 안 남았을 때만
@@ -1258,18 +1266,20 @@ function buildTest(mode, qs, used) {
     const caps = { unit: 2, num: 18, blank: 3, qty: 3, slv: 3, photo: 1, "rec-photo": 1, "sl-calc": 1, "sl-order": 1, "sl-pick": 1, "rec-ing": 1, "rec-menu": 1, "rec-plate": 1 };
     // 출제 예고 주제(soon)는 그 주제의 사진 문제도 함께 쓴다
     const hotPool = h => ALLQ.filter(e => !e.lo && ((h.ids.includes(e.id) && (!e.tag || (h.soon && e.tag === "photo"))) || (e.tag && h.tags.includes(e.tag))));
-    // 최근 기출 주제는 매번 전부 내지 않고, 가장 오래 안 나온 주제부터 4개씩 돌아가며 1문제씩 (나머지는 전체 범위에서 고루)
-    // 출제 예고 주제(soon)는 돌리지 않고 매 회 1문제씩 꼭 낸다
+    // 기출 주제는 가장 오래 안 나온 주제부터 돌아가며 1문제씩: RM 기출 6개 + 출제 예고 2개 (출제 예고도 매번 전부 내면 같은 내용만 계속 나온다)
     S.hotLast ||= {};
-    const HOT_N = 4, topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h), soon: h.soon })).filter(t => t.pool.length);
-    const pick = [...topics.filter(t => t.soon), ...shuffle(topics.filter(t => !t.soon)).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, HOT_N)];
+    const topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h), soon: h.soon })).filter(t => t.pool.length);
+    const oldest = (l, n) => shuffle(l).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, n);
+    const pick = [...oldest(topics.filter(t => t.soon), 2), ...oldest(topics.filter(t => !t.soon), 6)];
     const before = qs.length;
-    drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "최근 기출 주제", { ...caps, unit: 3 }, true);
+    drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "", { ...caps, unit: 3 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
+    // 기출 주제 문제는 위 순서로만 낸다 (나머지 칸에서 또 뽑히면 같은 주제가 한 회에 몇 번씩 나온다)
+    const notHot = e => !HOT_IDS().has(e.id);
     // 사진 문제는 회차마다 식자재 사진 1 · 메뉴 사진 1 정도만 (가끔 보이게)
-    drawRR([ALLQ.filter(e => e.tag === "photo"), ALLQ.filter(e => e.tag === "rec-photo")], Math.min(TEST_N, qs.length + 2), qs, used, "", caps, true);
+    drawRR([ALLQ.filter(e => e.tag === "photo" && notHot(e)), ALLQ.filter(e => e.tag === "rec-photo")], Math.min(TEST_N, qs.length + 2), qs, used, "", caps, true);
     // ROR·BV 배점·등급 같은 문제(lo)는 실제 시험에 거의 안 나와 TEST 50에서 뺀다 (공부 화면에는 그대로)
-    const byPart = D.parts.map(p => ALLQ.filter(e => !e.lo && p.units.includes(byItem[e.id].u) && !/^sl-/.test(e.tag || "")));
+    const byPart = D.parts.map(p => ALLQ.filter(e => !e.lo && notHot(e) && p.units.includes(byItem[e.id].u) && !/^sl-/.test(e.tag || "")));
     // 파트마다 같은 개수를 내면 작은 파트만 자꾸 반복되고 큰 파트는 못 본 문제가 쌓인다 → 파트 크기(문제 묶음 수)에 맞춰 나눈다
     const sizes = byPart.map(g => new Set(g.map(seenKey)).size), tot = sizes.reduce((x, y) => x + y, 0) || 1, left = TEST_N - qs.length;
     for (const i of shuffle(byPart.map((_, i) => i))) if (sizes[i]) drawRR([byPart[i]], Math.min(TEST_N, qs.length + Math.max(1, Math.round(left * sizes[i] / tot))), qs, used, "", caps, true);
@@ -1319,13 +1329,13 @@ function renderWrong() {
 /* ───── 풀던 TEST 이어 풀기: 앱이 다시 열려도(화면 전환·새 버전·메모리 정리) 그 자리에서 ───── */
 function curSave() {
   if (!CK?.test) return;
-  const qs = CK.list.map(x => { const q = x.q; return { id: q.it.id, q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, img: q.img, lab: q.lab, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn, x: q.it && q.exp !== runsHTML(q.it.a, false) ? q.exp : undefined }; });
+  const qs = CK.list.map(x => { const q = x.q; return { id: q.it.id, q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, img: q.img, lab: q.lab, star: q.star, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn, x: q.it && q.exp !== runsHTML(q.it.a, false) ? q.exp : undefined }; });
   S.cur = { mode: CK.mode, ts: Date.now(), i: CK.i, res: CK.res.slice(), qs }; save();
 }
 function curClear() { if (S.cur) { delete S.cur; save(); } }
 function curResume() {
   const c = S.cur; if (!c) return;
-  const list = c.qs.filter(q => byItem[q.id]).map(q => { const it = byItem[q.id]; return { q: { type: "mc", q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, img: q.img, exp: q.x || runsHTML(it.a, false), src: srcOf(it), it, lab: q.lab, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn } }; });
+  const list = c.qs.filter(q => byItem[q.id]).map(q => { const it = byItem[q.id]; return { q: { type: "mc", q: q.q, ctx: q.ctx, opts: q.opts, a: q.a, img: q.img, exp: q.x || runsHTML(it.a, false), src: srcOf(it), it, lab: q.lab, star: q.star, fam: q.fam, num: q.num, key: q.key, c: q.c, dyn: q.dyn } }; });
   if (!list.length) return curClear();
   CK = { test: true, mode: c.mode, list, i: Math.min(c.res.length, list.length - 1), res: c.res.slice(0, list.length) };
   $("#check-title").textContent = TESTS[c.mode] || "TEST";
