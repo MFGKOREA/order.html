@@ -876,7 +876,7 @@ function renderKM() {
   S.iv ||= {};
   $("#unit").innerHTML = `
     <header class="uh"><div class="top"><div class="num"><small>KM TEST</small><b>기출</b></div><h1>기출 주제 모음</h1></div></header>
-    <p class="howto">RM 기출 주제는 TEST 50에 회마다 6개 주제씩 돌아가며 나오고 ★ 표시가 붙어요. 출제 예고 주제는 회마다 2개씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
+    <p class="howto">RM 기출 주제는 TEST 50에 회마다 6개 주제씩 돌아가며 나오고 ★ 표시가 붙어요. 기안은 매 회, 출제 예고 주제는 회마다 2개씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
     ${(D.hot || []).length ? `<div class="field-h"><span class="pill">★</span><b>RM 기출 · 출제 예고 주제 ${D.hot.length}개</b></div>
     <ol class="items">${D.hot.map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length ? k.ids.length + "항목" : k.tags.length ? "계산·짝짓기 문제" : ""}</small>${k.miss ? `<small class="miss">${esc(k.miss)}</small>` : ""}${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + k.ids.map(id => byItem[id]).filter(Boolean).filter(it => !it.g).map(itemHTML).join("") + (k.ids.some(id => byItem[id]?.g) ? [...new Set(k.ids.map(id => byItem[id]?.g).filter(Boolean))].map(g => `<button class="klink" data-u="${byItem[k.ids.find(id => byItem[id]?.g === g)].u}">${esc(D.recipes[g]?.s || g)} 레시피 보기</button>`).join("") : "")).join("")}</ol>` : ""}
     <div class="field-h"><span class="pill">작년</span><b>작년 KM 시험 출제 주제</b></div>
@@ -1136,8 +1136,9 @@ const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h *
 const seenKey = e => e.tag ? "t" + hashStr(e.q + "|" + e.a) : e.c != null ? "c" + e.c : "i" + e.id;
 let BLOCK = new Set();
 // 기출 주제 항목 → TEST에서 ★ 표시
-const HOT_IDS = (() => { let m = null; return () => { if (m) return m; m = new Map(); (D.hot || []).forEach(h => h.ids.forEach(id => { if (!m.has(id) || h.soon) m.set(id, h.soon ? "★ 출제 예고" : h.km ? "★ KM 기출" : "★ RM 기출"); })); return m; }; })();
-const hotTagOf = e => { if (e.tag && e.tag !== "photo") { const h = (D.hot || []).find(h => h.tags.includes(e.tag)); return h ? (h.soon ? "★ 출제 예고" : h.km ? "★ KM 기출" : "★ RM 기출") : ""; } return HOT_IDS().get(e.id) || ""; };
+const hotLab = h => h.soon ? "★ 출제 예고" : h.always && h.km ? "★ RM·KM 기출" : h.km ? "★ KM 기출" : "★ RM 기출";
+const HOT_IDS = (() => { let m = null; return () => { if (m) return m; m = new Map(); (D.hot || []).forEach(h => h.ids.forEach(id => { if (!m.has(id) || h.soon) m.set(id, hotLab(h)); })); return m; }; })();
+const hotTagOf = e => { if (e.tag && e.tag !== "photo") { const h = (D.hot || []).find(h => h.tags.includes(e.tag)); return h ? hotLab(h) : ""; } return HOT_IDS().get(e.id) || ""; };
 const KEY2ID = (() => { let m = null; return () => m ||= new Map(ALLQ.filter(e => !e.tag).map(e => [seenKey(e), e.id])); })();
 // 예전 기록은 항목 번호(i+id)로 남아 있어, 그 항목이 속한 묶음 키로도 막는다
 const oldKey = k => k[0] === "i" && TQ[k.slice(1)] ? [k, ...TQ[k.slice(1)].filter(e => e.c != null).map(e => "c" + e.c)] : [k];
@@ -1268,9 +1269,10 @@ function buildTest(mode, qs, used) {
     const hotPool = h => ALLQ.filter(e => !e.lo && ((h.ids.includes(e.id) && (!e.tag || (h.soon && e.tag === "photo"))) || (e.tag && h.tags.includes(e.tag))));
     // 기출 주제는 가장 오래 안 나온 주제부터 돌아가며 1문제씩: RM 기출 6개 + 출제 예고 2개 (출제 예고도 매번 전부 내면 같은 내용만 계속 나온다)
     S.hotLast ||= {};
-    const topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h), soon: h.soon })).filter(t => t.pool.length);
+    const topics = (D.hot || []).map((h, i) => ({ i, pool: hotPool(h), soon: h.soon, always: h.always })).filter(t => t.pool.length);
     const oldest = (l, n) => shuffle(l).sort((a, b) => (S.hotLast[a.i] || 0) - (S.hotLast[b.i] || 0)).slice(0, n);
-    const pick = [...oldest(topics.filter(t => t.soon), 2), ...oldest(topics.filter(t => !t.soon), 6)];
+    // always(기안 등): 매 회 1문제
+    const pick = [...topics.filter(t => t.always), ...oldest(topics.filter(t => t.soon && !t.always), 2), ...oldest(topics.filter(t => !t.soon && !t.always), 6)];
     const before = qs.length;
     drawRR(pick.map(t => t.pool), Math.min(TEST_N, before + pick.length), qs, used, "", { ...caps, unit: 3 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
