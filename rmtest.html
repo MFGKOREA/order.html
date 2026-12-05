@@ -1301,7 +1301,7 @@ function noteAnswer(q, ok, mode) {
 }
 // 문제 은행에서 오답 노트 문제를 다시 찾는다 (질문·정답이 같은 문제)
 const tqByWkey = (() => { let m = null; return () => m ||= new Map(ALLQ.map(e => ["w" + hashStr(e.q + "|" + e.a), e])); })();
-const wrongList = (all) => Object.entries(S.wq || {}).filter(([, w]) => all || !w.done).map(([k, w]) => ({ k, ...w })).sort((a, b) => b.n - a.n || b.t - a.t);
+const wrongList = (all) => Object.entries(S.wq || {}).filter(([, w]) => (all || !w.done) && byItem[w.id]) /* 삭제된 항목(배점·다른 매장 ROR 등)의 오답은 숨긴다 */.map(([k, w]) => ({ k, ...w })).sort((a, b) => b.n - a.n || b.t - a.t);
 const wrongPool = () => wrongList(false).map(w => tqByWkey().get(w.k) || (w.dyn === "calc" ? dynCalc(byItem[w.id]) : null)).filter(Boolean);
 // 옛 기록(점수 기록의 틀린 문제)에서 오답 노트를 처음 한 번 채운다
 // 회차마다 한 번만 넣는다(S.wqRuns: 이미 넣은 회차 시각). 다른 기기에서 푼 회차도 합쳐질 때 들어온다.
