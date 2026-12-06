@@ -171,6 +171,8 @@ p { margin: 0; text-wrap: pretty; }
 .tc .tf { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 18px; }
 .tc .tf span { font-size: 12px; font-weight: 600; color: var(--muted); }
 .tc .tf svg { flex: none; color: var(--faint, var(--muted)); }
+.tc.wide { grid-column: span 2; flex-direction: row; align-items: center; min-height: 56px; padding-top: 13px; }
+.tc.wide .tf { gap: 10px; }
 .tc.main { background: var(--ink); }
 .tc.main b { color: var(--paper); }
 .tc.main .tf span, .tc.main .tf svg { color: color-mix(in srgb, var(--paper) 62%, transparent); }
@@ -479,6 +481,7 @@ p { margin: 0; text-wrap: pretty; }
       <button class="tc" data-test="rec"><b>레시피 50</b><span class="tf"><span data-score="rec"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <button class="tc" data-test="sl"><b>쉘프라이프 50</b><span class="tf"><span data-score="sl"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <button class="tc" data-test="km"><b>KM TEST</b><span class="tf"><span data-score="km"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      <button class="tc wide" data-test="ps"><b>피자·샐러드 쪽지</b><span class="tf"><span data-score="ps"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     </div>
     <button class="mnote" id="go-master" hidden></button>
     <h2 class="hh">공부</h2>
@@ -590,7 +593,7 @@ try {
    Claude에 로그인해 열면 같은 기록을 계정(나만 보는 공간)에도 보관하고 열 때 합친다.
    나눠 담는 이유: 문서 하나가 256KB를 넘을 수 없어 외운 기록과 TEST 종류별 기록을 따로 둔다. */
 // 풀던 TEST(cur)는 따로 둔다: 큰 state 문서가 늦게 올라가거나 막혀도 풀던 TEST만은 바로 올라가게
-const PARTS = ["cur", "state", "wq", "qm", "main", "rec", "sl", "km", "wrong"];
+const PARTS = ["cur", "state", "wq", "qm", "main", "rec", "sl", "km", "wrong", "ps"];
 const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq", "qm", "cur"].includes(n))) : k === "cur" ? { cur: S.cur || null } : k === "wq" ? { wq: S.wq || {} } : k === "qm" ? { qm: S.qm || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
 const SYNC = { db: null, uid: null, on: false, snap: {}, dirty: new Set(), busy: {}, timer: 0, status: "local" };
 PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
@@ -1069,8 +1072,8 @@ function nextQ() {
    rec: 레시피(라인·프렙·레시피 변경)  sl: Shelf Life(값·날짜 계산·순서)  km: 작년 KM 기출 주제 */
 const TEST_N = 50;
 // KM TEST는 작년 기출 주제 문제(약 280묶음)뿐이라 50문제씩이면 5회 안에 겹칠 수밖에 없어 30문제로 낸다
-const N_OF = m => m === "km" ? 30 : m === "wrong" ? Math.min(20, wrongPool().length) : TEST_N;
-const TESTS = { main: "TEST 50", rec: "레시피 50", sl: "쉘프라이프 50", km: "KM TEST", wrong: "오답 TEST" };
+const N_OF = m => m === "km" ? 30 : m === "ps" ? 20 : m === "wrong" ? Math.min(20, wrongPool().length) : TEST_N;
+const TESTS = { main: "TEST 50", rec: "레시피 50", sl: "쉘프라이프 50", km: "KM TEST", ps: "피자·샐러드 쪽지", wrong: "오답 TEST" };
 const ALLQ = (D.tq || []).filter(e => byItem[e.id]);
 const TQ = {}; ALLQ.forEach(q => (TQ[q.id] ||= []).push(q));
 const srcOf = it => it.g ? `${unitLabel(it.u)} · ${D.recipes[it.g]?.s || D.recipes[it.g]?.n || ""}` : `${unitLabel(it.u)} · ${D.units[it.u].t}`;
@@ -1127,6 +1130,9 @@ function makeQ(e, lab) {
   return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), img: e.img, exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || (!e.dyn && DUE.has(ekey(e)) ? "복습" : variant ? "변형 문제" : ""), c: e.c, dyn: e.dyn, star: e.dyn ? "" : hotTagOf(e) };
 }
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
+// 피자·샐러드 쪽지: 샐러드(L1)·피자(L3) 메뉴 레시피와 그 메뉴의 신메뉴·변경 공지만
+const PS_IDS = new Set(["16-08", "16-09", "16-10", "16-11", "16-12", "38-01", "38-08", "38-10", "38-15", "38-16"]);
+const isPsQ = e => { const it = byItem[e.id]; return (!!it.g && /^L[13]-/.test(it.g)) || PS_IDS.has(it.id); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
 // 문제 모양 묶음: 한 회차에 같은 모양이 몰리지 않게 개수를 제한한다
 const famOf = e => e.tag ? e.tag : (e.ctx || /빈칸/.test(e.q)) ? "blank" : /정량은\?$/.test(e.q) ? "qty" : /Shelf Life/i.test(e.q) && /^\d/.test(e.a) ? "slv" : "text";
@@ -1172,7 +1178,7 @@ function startTest(mode = "main") {
   if (mode !== "wrong") S.runN = (S.runN || 0) + 1;
   masterSets(); EXCL = mode === "main" || mode === "km"; AGE = ageMap();
   if (mode === "main" || mode === "km") drawReview(qs, used, mode === "main" ? 3 : 2); // 종종: TEST 50은 3개, KM은 2개까지
-  if (mode === "rec" || mode === "sl") { hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); buildTest(mode, qs, used); hist.pop(); }
+  if (mode === "rec" || mode === "sl" || mode === "ps") { hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); buildTest(mode, qs, used); hist.pop(); }
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
   else for (let lvl = mode === "wrong" ? 0 : RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
     BLOCK = new Set(hist.slice(Math.max(0, hist.length - lvl)).flat().flatMap(oldKey));
@@ -1195,7 +1201,7 @@ function startTest(mode = "main") {
 function coverGroups(mode) {
   const by = {};
   for (const e of ALLQ) {
-    if (!(mode === "rec" ? isRecQ(e) : isSlQ(e)) || /^sl-(pick|order)$/.test(e.tag || "")) continue;
+    if (!(mode === "rec" ? isRecQ(e) : mode === "ps" ? isPsQ(e) : isSlQ(e)) || /^sl-(pick|order)$/.test(e.tag || "")) continue;
     const it = byItem[e.id]; (by[it.g || it.id] ||= []).push(e);
   }
   return by;
@@ -1207,7 +1213,7 @@ function buildCover(mode, qs, used) {
   S.cov ||= {}; const C = (S.cov[mode] ||= {});
   const by = coverGroups(mode);
   const order = shuffle(Object.keys(by)).sort((a, b) => (C[a] || 0) - (C[b] || 0)); // 한 번도 안 나온 메뉴·품목부터
-  const fam = {}, CAP = mode === "rec" ? { qty: 14, blank: 14, slv: 6, "rec-ing": 8, "rec-menu": 6, "rec-plate": 6, "rec-photo": 4 } : { slv: 30, "sl-calc": 14, photo: 2 };
+  const fam = {}, CAP = mode === "ps" ? { qty: 6, blank: 6, "rec-ing": 3, "rec-menu": 3, "rec-plate": 3, "rec-photo": 3 } : mode === "rec" ? { qty: 14, blank: 14, slv: 6, "rec-ing": 8, "rec-menu": 6, "rec-plate": 6, "rec-photo": 4 } : { slv: 30, "sl-calc": 14, photo: 2 };
   // 같은 내용(묶음)이 다른 메뉴·항목에도 있으면(공지와 레시피 등) 그쪽도 이번에 다룬 것으로 친다
   const twins = {}; for (const [g, l] of Object.entries(by)) { const cs = new Set(l.map(e => e.c)); if (cs.size === 1 && l[0].c != null) (twins[l[0].c] ||= []).push(g); }
   const push = (e, g) => { if (e.c != null) (twins[e.c] || []).forEach(t => C[t] = now); const k = e.tag === "sl-calc" ? "calc:" + e.id : seenKey(e); used.add(k); if (!e.tag) used.add(e.id); const q = makeQ(e); q.fam = famOf(e); q.num = isNum(e); q.key = seenKey(e); qs.push(q); fam[q.fam] = (fam[q.fam] || 0) + 1; if (g) C[g] = now; };
@@ -1240,7 +1246,7 @@ function buildCover(mode, qs, used) {
 }
 function buildTest(mode, qs, used) {
   const TEST_N = N_OF(mode);
-  if (mode === "rec" || mode === "sl") return buildCover(mode, qs, used);
+  if (mode === "rec" || mode === "sl" || mode === "ps") return buildCover(mode, qs, used);
   if (mode === "wrong") { // 많이 틀린 문제부터, 같은 횟수면 최근에 틀린 것부터
     for (const e of wrongPool()) { if (qs.length >= TEST_N) break; const k = seenKey(e); if (used.has(k)) continue; used.add(k); const q = makeQ(e, "오답"); q.fam = famOf(e); q.num = isNum(e); q.key = k; qs.push(q); }
     return;
@@ -1322,7 +1328,7 @@ function openWrong() { show("v-wrong"); scrollTo(0, 0); renderWrong(); }
 function renderWrong() {
   const all = wrongList(true), live = all.filter(w => !w.done), done = all.filter(w => w.done);
   const modes = ["all", ...Object.keys(TESTS).filter(m => m !== "wrong" && live.some(w => w.m === m))];
-  const NAME = { all: "전체", main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", wrong: "오답" };
+  const NAME = { all: "전체", main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", ps: "피자·샐러드", wrong: "오답" };
   $("#wtabs").innerHTML = modes.map(m => `<button data-wf="${m}" aria-pressed="${m === WF}">${NAME[m]}${m === "all" ? ` ${live.length}` : ""}</button>`).join("");
   const list = (WSHOW ? done : live).filter(w => WF === "all" || w.m === WF);
   const pool = wrongPool().length;
@@ -1359,7 +1365,7 @@ const KEEP_W = 100; // 회차별 틀린 문제 목록 보관 회수 (점수는 �
 function trimHist(T) { const H = T.hist || []; for (let i = 0; i < H.length - KEEP_W; i++) if (H[i].w) delete H[i].w; }
 function openScores(mode) { SC_MODE = mode || SC_MODE; SC_OPEN = -1; SC_SEL = -1; show("v-scores"); scrollTo(0, 0); renderScores(); }
 function renderScores() {
-  const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", wrong: "오답" };
+  const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", ps: "피자·샐러드", wrong: "오답" };
   $("#stabs").innerHTML = Object.keys(TESTS).filter(m => m !== "wrong" || testRec("wrong").runs || (testRec("wrong").hist || []).length || SC_MODE === "wrong").map(m => `<button role="tab" data-sm="${m}" aria-pressed="${m === SC_MODE}" aria-selected="${m === SC_MODE}">${SHORT[m]}</button>`).join("");
   const T = testRec(SC_MODE), ALLH = T.hist || [], H = ALLH.filter(r => !r.part);
   if (!T.runs && !ALLH.length) { $("#sbody").innerHTML = `<div class="sempty">아직 ${esc(TESTS[SC_MODE])} 기록이 없어요.<button class="btn ink" data-start="${SC_MODE}">${esc(TESTS[SC_MODE])} 시작</button></div>`; return; }
@@ -1384,7 +1390,7 @@ function renderScores() {
       (open ? `<div class="sw">${!r.w ? "<p>틀린 문제 목록은 최근 100회까지만 보관돼요. 그 문제들은 오답 노트에 모여 있어요.</p>" : r.w.length ? r.w.map(([id, q, a]) => `<button data-go="${esc(id)}"><b>${esc(q)}</b><span>${esc(a)}</span></button>`).join("") : "<p>모두 맞혔어요.</p>"}</div>` : "");
   }).join("");
   const older = T.runs > H.length ? `<p class="howto" style="margin-top:10px">이 기능이 생기기 전에 푼 ${T.runs - H.length}회는 최근·최고 점수에만 들어 있어요.</p>` : "";
-  const cov = SC_MODE === "rec" || SC_MODE === "sl" ? (() => { const c = coverInfo(SC_MODE); return `<p class="howto" style="margin-top:12px">${SC_MODE === "rec" ? "메뉴·프렙·레시피 공지" : "쉘프라이프 품목·프렙"} ${c.total}개 중 ${c.seen}개가 한 번 이상 나왔어요. 가장 오래 안 나온 것부터 돌아가며 계속 나와요.</p>`; })() : "";
+  const cov = SC_MODE === "rec" || SC_MODE === "sl" || SC_MODE === "ps" ? (() => { const c = coverInfo(SC_MODE); return `<p class="howto" style="margin-top:12px">${SC_MODE === "rec" ? "메뉴·프렙·레시피 공지" : SC_MODE === "ps" ? "피자·샐러드 메뉴·변경 공지" : "쉘프라이프 품목·프렙"} ${c.total}개 중 ${c.seen}개가 한 번 이상 나왔어요. 가장 오래 안 나온 것부터 돌아가며 계속 나와요.</p>`; })() : "";
   const keep = $("#bscroll")?.scrollLeft, atEnd = !$("#bscroll") || SC_SEL < 0;
   $("#sbody").innerHTML = stats + cov + chart + (rows ? `<div class="slist">${rows}</div>` : "") + older;
   const bs = $("#bscroll");
