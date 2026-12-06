@@ -145,6 +145,12 @@ p { margin: 0; text-wrap: pretty; }
 .iv textarea { display: block; width: 100%; min-height: 88px; resize: vertical; border: 0; border-radius: 12px; background: var(--box); padding: 12px 14px; font-size: 15px; line-height: 1.6; color: var(--ink); outline: none; }
 .iv textarea:focus { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .iv p { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.iv .ivans { margin: 0 0 8px; border-radius: 12px; background: var(--or-soft); }
+.iv .ivans summary { cursor: pointer; padding: 11px 14px; min-height: 44px; font-size: 13.5px; font-weight: 700; color: var(--or-text); list-style: none; }
+.iv .ivans summary::-webkit-details-marker { display: none; }
+.iv .ivans summary::after { content: " ▾"; }
+.iv .ivans[open] summary::after { content: " ▴"; }
+.iv .ivans p { margin: 0; padding: 0 14px 13px; font-size: 14.5px; line-height: 1.65; color: var(--ink); }
 .urow.test .ut small { display: block; font-size: 12px; color: var(--muted); font-weight: 500; }
 .qctx { margin: -6px 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--box); font-size: 15px; line-height: 1.7; color: var(--ink); white-space: pre-line; }
 .qctx b { display: inline-block; min-width: 3.2em; border-bottom: 2px solid var(--or); color: var(--or-text); text-align: center; }
@@ -879,12 +885,12 @@ function renderKM() {
   S.iv ||= {};
   $("#unit").innerHTML = `
     <header class="uh"><div class="top"><div class="num"><small>KM TEST</small><b>기출</b></div><h1>기출 주제 모음</h1></div></header>
-    <p class="howto">RM 기출 주제는 TEST 50에 회마다 6개 주제씩 돌아가며 나오고 ★ 표시가 붙어요. 기안은 매 회 1문제, RM 스터디 정리본은 매 회 5문제(★ RM 정리본), 출제 예고 주제는 회마다 2개씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
+    <p class="howto">RM 기출 주제는 TEST 50에 회마다 6개 주제씩 돌아가며 나오고 ★ 표시가 붙어요. 기안은 매 회 1문제, RM 스터디 정리본은 매 회 5문제(★ RM 정리본), 출제자 예상 50은 매 회 10문제(★ 출제 예상), 출제 예고 주제는 회마다 2개씩, 작년 KM 기출 주제는 KM TEST에 나와요.</p>
     ${(D.hot || []).length ? `<div class="field-h"><span class="pill">★</span><b>RM 기출 · 출제 예고 주제 ${D.hot.length}개</b></div>
-    <ol class="items">${D.hot.filter(k => !k.hide).map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length ? k.ids.length + "항목" : k.tags.length ? "계산·짝짓기 문제" : ""}</small>${k.miss ? `<small class="miss">${esc(k.miss)}</small>` : ""}${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + (k.n ? [] : k.ids).map(id => byItem[id]).filter(Boolean).filter(it => !it.g).map(itemHTML).join("") + (k.ids.some(id => byItem[id]?.g) ? [...new Set(k.ids.map(id => byItem[id]?.g).filter(Boolean))].map(g => `<button class="klink" data-u="${byItem[k.ids.find(id => byItem[id]?.g === g)].u}">${esc(D.recipes[g]?.s || g)} 레시피 보기</button>`).join("") : "")).join("")}</ol>` : ""}
+    <ol class="items">${D.hot.filter(k => !k.hide).map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length ? k.ids.length + "항목" : k.tags.length ? "계산·짝짓기 문제" : ""}</small>${k.miss ? `<small class="miss">${esc(k.miss)}</small>` : ""}${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + (k.n && k.link ? [] : k.ids).map(id => byItem[id]).filter(Boolean).filter(it => !it.g).map(itemHTML).join("") + (k.ids.some(id => byItem[id]?.g) ? [...new Set(k.ids.map(id => byItem[id]?.g).filter(Boolean))].map(g => `<button class="klink" data-u="${byItem[k.ids.find(id => byItem[id]?.g === g)].u}">${esc(D.recipes[g]?.s || g)} 레시피 보기</button>`).join("") : "")).join("")}</ol>` : ""}
     <div class="field-h"><span class="pill">작년</span><b>작년 KM 시험 출제 주제</b></div>
     <ol class="items" id="items">${(D.km || []).map(k => `<li class="kh"><b>${esc(k.t)}</b><small>${k.note ? esc(k.note) + " · " : ""}${k.ids.length}항목</small>${k.link ? `<button class="klink" data-u="${k.link}">${k.link} ${esc(D.units[k.link]?.t || "")} 전체 ${itemsOf(k.link).length}항목 보기</button>` : ""}</li>` + k.ids.map(id => byItem[id]).filter(Boolean).map(itemHTML).join("")).join("")}</ol>
-    ${iv.length ? `<div class="field-h"><span class="pill">면접</span><b>면접 질문 준비</b></div><div class="iv">${iv.map((q, i) => `<label for="iv${i}">${esc(q)}</label><textarea id="iv${i}" data-iv="${i}" placeholder="내 답변을 적어 두세요">${esc(S.iv[i] || "")}</textarea>`).join("")}<p>적은 답변은 이 폰에만 저장돼요. 30초 안에 말할 수 있게 다듬어 보세요.</p></div>` : ""}`;
+    ${iv.length ? `<div class="field-h"><span class="pill">면접</span><b>면접 질문 준비</b></div><div class="iv">${iv.map((q, i) => `<label for="iv${i}">${esc(q)}</label>${D.kmInterviewA?.[i] ? `<details class="ivans"><summary>모범 답안</summary><p>${esc(D.kmInterviewA[i])}</p></details>` : ""}<textarea id="iv${i}" data-iv="${i}" placeholder="내 답변을 적어 두세요">${esc(S.iv[i] || "")}</textarea>`).join("")}<p>모범 답안의 [ ] 칸은 내 매장 숫자·경험으로 채워서 아래에 내 답변으로 적어 두세요. 30초 안에 말할 수 있게 다듬어 보세요.</p></div>` : ""}`;
   document.querySelectorAll("[data-iv]").forEach(t => t.oninput = () => { S.iv[t.dataset.iv] = t.value; save(); });
 }
 function renderUnit() {
@@ -1278,7 +1284,7 @@ function buildTest(mode, qs, used) {
     const pick = [...topics.filter(t => t.always), ...oldest(topics.filter(t => t.soon && !t.always), 2), ...oldest(topics.filter(t => !t.soon && !t.always), 6)];
     const before = qs.length;
     const groups = pick.flatMap(t => Array(t.n).fill(t.pool));
-    drawRR(groups, Math.min(TEST_N, before + groups.length), qs, used, "", { ...caps, unit: 4 }, true);
+    drawRR(groups, Math.min(TEST_N, before + groups.length), qs, used, "", { ...caps, unit: 5 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
     // 기출 주제 문제는 위 순서로만 낸다 (나머지 칸에서 또 뽑히면 같은 주제가 한 회에 몇 번씩 나온다)
     const notHot = e => !HOT_IDS().has(e.id);
