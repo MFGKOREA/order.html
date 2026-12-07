@@ -1156,13 +1156,33 @@ const oldKey = k => k[0] === "i" && TQ[k.slice(1)] ? [k, ...TQ[k.slice(1)].filte
 // 여러 묶음을 돌아가며 한 문제씩 (같은 항목은 한 번만, caps 로 모양·단원·숫자 답 개수 제한)
 // 마지막으로 푼 때(묶음 단위). 안 푼 문제는 없음 → 먼저 나온다
 let AGE = new Map();
+/* TEST 50 출제 우선순위 (작을수록 먼저): 처음 보는 문제 · 약한 항목을 다르게 묻는 변형 · 틀린 문제와 약한 단원을 앞으로,
+   여러 번 맞힌 문제는 맨 뒤로. 같은 회차 안에서는 값이 고정되도록 회차 시작 때 한 번 계산한다 */
+let COST = null;
+function buildCost() {
+  const qm = S.qm || {}, wq = S.wq || {}, itemSeen = new Set(), itemWeak = {}, uAsk = {}, uWrong = {};
+  for (const m of Object.values(qm)) { if (!m.id || !byItem[m.id]) continue; itemSeen.add(m.id); const u = byItem[m.id].u; uAsk[u] = (uAsk[u] || 0) + (m.n || 0); }
+  for (const w of Object.values(wq)) { if (!w.id || !byItem[w.id] || NOQ.has(w.id)) continue; const u = byItem[w.id].u; uWrong[u] = (uWrong[u] || 0) + (w.n || 1); if (!w.done) itemWeak[w.id] = (itemWeak[w.id] || 0) + (w.n || 1); }
+  const uRate = u => (uWrong[u] || 0) / ((uAsk[u] || 0) + 4); // 단원 오답률 (문제를 적게 본 단원은 덜 반영)
+  const cost = e => {
+    const k = ekey(e), m = qm[k], w = wq[k], asked = m?.n || 0, wrongN = w?.n || 0, right = Math.max(0, asked - wrongN), u = byItem[e.id].u;
+    let c = Math.random() * 8 - 20 * Math.min(1, uRate(u) * 2); // 약한 단원일수록 앞으로
+    if (!asked) c += itemSeen.has(e.id) || (e.c != null && MASTER_C.has(e.c)) ? (itemWeak[e.id] ? -35 : -8) : 0; // 처음 보는 문제 · 변형(약한 항목이면 더 앞)
+    else if (w && !w.done) c += -12 - 3 * Math.min(3, wrongN); // 아직 못 외운 오답
+    else if (right >= 2) c += 60 + 10 * Math.min(5, right); // 여러 번 맞힌 문제는 맨 뒤
+    else if (right === 1) c += 30;
+    else c += 10;
+    return c;
+  };
+  COST = new Map(ALLQ.map(e => [e, cost(e)]));
+}
 function ageMap() { const m = new Map(); for (const e of ALLQ) { const t = S.qm?.[ekey(e)]?.t; if (!t) continue; const k = seenKey(e); if ((m.get(k) || 0) < t) m.set(k, t); } return m; }
 function drawRR(groups, n, out, used, lab, caps = {}, fresh = false) {
   const cnt = k => out.filter(q => q && (k === "num" ? q.num : q.fam === k)).length;
   const unitCnt = u => out.filter(q => q && q.it.u === u).length;
   const allow = e => { const f = famOf(e); if (caps[f] != null && cnt(f) >= caps[f]) return false; if (caps.num != null && isNum(e) && cnt("num") >= caps.num) return false; if (caps.unit != null && unitCnt(byItem[e.id].u) >= caps.unit) return false; return true; };
   // fresh: 아직 안 나온 문제 → 가장 오래전에 푼 문제 순서로 (뒤에서부터 꺼내므로 최근 것을 앞에 둔다)
-  const gs = groups.map(g => fresh ? shuffle(g).sort((a, b) => (AGE.get(seenKey(b)) || 0) - (AGE.get(seenKey(a)) || 0)) : shuffle(g)).filter(g => g.length);
+  const gs = groups.map(g => fresh ? shuffle(g).sort(COST ? (a, b) => (COST.get(b) ?? 0) - (COST.get(a) ?? 0) : (a, b) => (AGE.get(seenKey(b)) || 0) - (AGE.get(seenKey(a)) || 0)) : shuffle(g)).filter(g => g.length);
   let progress = true;
   while (out.length < n && progress) {
     progress = false;
@@ -1178,8 +1198,8 @@ function startTest(mode = "main") {
   const qs = [], used = new Set();
   S.seen ||= {}; const hist = (S.seen[mode] ||= []);
   if (mode !== "wrong") S.runN = (S.runN || 0) + 1;
-  masterSets(); EXCL = mode === "main" || mode === "km"; AGE = ageMap();
-  if (mode === "main" || mode === "km") drawReview(qs, used, mode === "main" ? 3 : 2); // 종종: TEST 50은 3개, KM은 2개까지
+  masterSets(); EXCL = mode === "main" || mode === "km"; AGE = ageMap(); COST = null; if (mode === "main") buildCost();
+  if (mode === "main" || mode === "km") drawReview(qs, used, mode === "main" ? 1 : 2); // 완벽한 문제 복습: TEST 50은 1개(자주 맞힌 문제는 최대한 적게), KM은 2개까지
   if (mode === "rec" || mode === "sl") { hist.push([]); while (hist.length > RECENT_RUNS + 1) hist.shift(); buildTest(mode, qs, used); hist.pop(); }
   // 최근 5회차 → 4 → … → 1회차 → 제한 없음 순서로 풀어 가며 50문제를 채운다
   else for (let lvl = mode === "wrong" ? 0 : RECENT_RUNS; lvl >= 0 && qs.length < N_OF(mode); lvl--) {
@@ -1285,7 +1305,8 @@ function buildTest(mode, qs, used) {
     // always(기안 등): 매 회 1문제 · n이 있으면 그만큼 (RM 스터디 정리본은 매 회 5문제)
     const pick = [...topics.filter(t => t.always), ...oldest(topics.filter(t => t.soon && !t.always), 2), ...oldest(topics.filter(t => !t.soon && !t.always), 6)];
     const before = qs.length;
-    const groups = pick.flatMap(t => Array(t.n).fill(t.pool));
+    // 여러 번 맞힌 문제밖에 안 남은 기출 주제는 이번 회차에 건너뛴다 (빈 칸은 아래 새 문제로 채움)
+    const groups = pick.flatMap(t => Array(t.n).fill(t.pool.filter(e => !COST || (COST.get(e) ?? 0) < 55)));
     drawRR(groups, Math.min(TEST_N, before + groups.length), qs, used, "", { ...caps, unit: 5 }, true);
     const now = Date.now(); pick.forEach(t => { if (qs.slice(before).some(q => t.pool.some(e => seenKey(e) === q.key))) S.hotLast[t.i] = now; });
     // 기출 주제 문제는 위 순서로만 낸다 (나머지 칸에서 또 뽑히면 같은 주제가 한 회에 몇 번씩 나온다)
