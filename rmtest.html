@@ -1144,6 +1144,8 @@ const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h *
 // 묶음(c): 같은 항목의 다른 빈칸, 다른 단원에 또 있는 같은 내용(예: 공지와 레시피의 같은 정량)을 한 문제로 친다
 const seenKey = e => e.tag ? "t" + hashStr(e.q + "|" + e.a) : e.c != null ? "c" + e.c : "i" + e.id;
 let BLOCK = new Set();
+// 시험에서 뺀 항목(승급 발령일·행사 프로모션): 오답 노트에서도 숨긴다
+const NOQ = new Set(D.noq || []);
 // 기출 주제 항목 → TEST에서 ★ 표시
 const hotLab = h => h.lab ? h.lab : h.soon ? "★ 출제 예고" : h.always && h.km ? "★ RM·KM 기출" : h.km ? "★ KM 기출" : "★ RM 기출";
 const HOT_IDS = (() => { let m = null; return () => { if (m) return m; m = new Map(); (D.hot || []).forEach(h => h.ids.forEach(id => { if (!m.has(id) || h.soon) m.set(id, hotLab(h)); })); return m; }; })();
@@ -1311,7 +1313,7 @@ function noteAnswer(q, ok, mode) {
 }
 // 문제 은행에서 오답 노트 문제를 다시 찾는다 (질문·정답이 같은 문제)
 const tqByWkey = (() => { let m = null; return () => m ||= new Map(ALLQ.map(e => ["w" + hashStr(e.q + "|" + e.a), e])); })();
-const wrongList = (all) => Object.entries(S.wq || {}).filter(([, w]) => (all || !w.done) && byItem[w.id]) /* 삭제된 항목(배점·다른 매장 ROR 등)의 오답은 숨긴다 */.map(([k, w]) => ({ k, ...w })).sort((a, b) => b.n - a.n || b.t - a.t);
+const wrongList = (all) => Object.entries(S.wq || {}).filter(([, w]) => (all || !w.done) && byItem[w.id] && !NOQ.has(w.id)) /* 삭제된 항목(배점·다른 매장 ROR 등)의 오답은 숨긴다 */.map(([k, w]) => ({ k, ...w })).sort((a, b) => b.n - a.n || b.t - a.t);
 const wrongPool = () => wrongList(false).map(w => tqByWkey().get(w.k) || (w.dyn === "calc" ? dynCalc(byItem[w.id]) : null)).filter(Boolean);
 // 옛 기록(점수 기록의 틀린 문제)에서 오답 노트를 처음 한 번 채운다
 // 회차마다 한 번만 넣는다(S.wqRuns: 이미 넣은 회차 시각). 다른 기기에서 푼 회차도 합쳐질 때 들어온다.
