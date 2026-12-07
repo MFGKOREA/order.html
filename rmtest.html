@@ -1144,7 +1144,7 @@ const hashStr = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (h *
 // 묶음(c): 같은 항목의 다른 빈칸, 다른 단원에 또 있는 같은 내용(예: 공지와 레시피의 같은 정량)을 한 문제로 친다
 const seenKey = e => e.tag ? "t" + hashStr(e.q + "|" + e.a) : e.c != null ? "c" + e.c : "i" + e.id;
 let BLOCK = new Set();
-// 시험에서 뺀 항목(승급 발령일·행사 프로모션): 오답 노트에서도 숨긴다
+// 시험에서 뺀 항목(승급 발령일·행사 프로모션·제휴 외 할인): 오답 노트에서도 숨긴다
 const NOQ = new Set(D.noq || []);
 // 기출 주제 항목 → TEST에서 ★ 표시
 const hotLab = h => h.lab ? h.lab : h.soon ? "★ 출제 예고" : h.always && h.km ? "★ RM·KM 기출" : h.km ? "★ KM 기출" : "★ RM 기출";
