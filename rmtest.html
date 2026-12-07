@@ -814,7 +814,7 @@ function toc() {
   ITEMS.forEach(i => { const r = stOf(i.id); if (r != null) k[r]++; });
   $("#km-sub").textContent = D.km ? `RM 기출 ${(D.hot || []).filter(h => !h.n).length}주제 · 작년 KM ${D.km.length}주제` : "";
   $("#go-km").hidden = !D.km;
-  document.querySelectorAll("[data-score]").forEach(el => { if (el.dataset.score === "inf") { const I = S.inf; el.textContent = I?.n ? `지난번 정답률 ${Math.round(I.ok / I.n * 100)}% · ${I.n}문제` : "끝없이 · 누르면 바로 채점"; return; } const T = testRec(el.dataset.score); el.textContent = T.runs ? `최근 ${T.last}점 · 최고 ${T.best}점` : `${N_OF(el.dataset.score)}문제`; });
+  document.querySelectorAll("[data-score]").forEach(el => { if (el.dataset.score === "inf") { const I = S.inf; el.textContent = I?.n ? `지난번 정답률 ${Math.round(I.ok / I.n * 100)}% · ${I.n}문제` : "전체 문제 · 누르면 바로 채점"; return; } const T = testRec(el.dataset.score); el.textContent = T.runs ? `최근 ${T.last}점 · 최고 ${T.best}점` : `${N_OF(el.dataset.score)}문제`; });
 
   $("#toc").innerHTML = D.parts.map(p => {
     const us = p.units.filter(u => D.units[u]);
@@ -1237,10 +1237,31 @@ function startTest(mode = "main") {
   curSave();
 }
 /* ───── 무한 TEST: 끝없이 낸다. 보기를 누르면 바로 채점, 위에 정답률(%)만 보여 준다.
-   TEST 50과 같은 기준(자주 맞힌 문제는 뒤로, 새 문제·변형·약한 단원·★ 기출 먼저)으로 50문제씩 이어 붙인다 ───── */
+   문제 은행 전체(TEST 50 · 레시피 · 쉘프라이프 · KM · 오답 노트 · ★ 기출 복기)를 50문제씩 섞어 이어 붙인다.
+   오답·약한 문제·새 문제·변형이 먼저, 두 번 이상 연속으로 맞힌 문제는 다른 문제가 다 떨어졌을 때만 ───── */
+const INF_MIX = [["wrong", 8], ["main", 22], ["rec", 8], ["sl", 7], ["km", 5]];
 function infMore() {
-  const batch = () => { const qs = []; masterSets(); EXCL = true; AGE = ageMap(); COST = null; buildCost(); BLOCK = new Set();
-    drawReview(qs, CK.used, 1); buildTest("main", qs, CK.used); if (qs.length < 10) { EXCL = false; buildTest("main", qs, CK.used); } EXCL = false; return shuffle(qs.filter(Boolean)); };
+  const solid = q => { const m = S.qm?.[wkey(q)]; return !!m && (m.s || 0) >= 2; };
+  const take = (mode, k, out, strict) => {
+    const tmp = [], u = new Set(CK.used), cov = JSON.stringify(S.cov || {}), H = (S.seen ||= {})[mode] ||= [];
+    EXCL = mode === "main" || mode === "km"; COST = null; if (mode === "main") buildCost(); BLOCK = new Set();
+    if (mode === "rec" || mode === "sl") H.push([]);
+    try { buildTest(mode, tmp, u); } finally { if (mode === "rec" || mode === "sl") H.pop(); S.cov = JSON.parse(cov); EXCL = false; }
+    // TEST 50 몫은 실제 시험 복기(★ 실제 기출)를 먼저, 나머지는 섞어서
+    const list = mode === "main" ? [...shuffle(tmp.filter(q => q?.star === "★ 실제 기출")), ...shuffle(tmp.filter(q => q && q.star !== "★ 실제 기출"))] : tmp;
+    let n = 0;
+    for (const q of list) { if (n >= k) break; if (!q || CK.used.has(q.key) || out.some(o => o.key === q.key)) continue; if (strict && mode !== "wrong" && solid(q)) continue;
+      q.from = mode; out.push(q); CK.used.add(q.key); if (!q.dyn) CK.used.add(q.it.id); n++; }
+    return n;
+  };
+  const batch = () => {
+    const out = []; masterSets(); AGE = ageMap();
+    drawReview(out, CK.used, 1);
+    for (const [m, k] of INF_MIX) take(m, k, out, true);
+    for (const [m] of INF_MIX) if (out.length < TEST_N) take(m, TEST_N - out.length, out, true); // 모자라면 다른 곳에서
+    if (out.length < 10) for (const [m] of INF_MIX) take(m, TEST_N - out.length, out, false); // 자주 맞힌 문제밖에 없을 때만
+    return shuffle(out.filter(Boolean));
+  };
   let qs = batch();
   if (qs.length < 5) { CK.used = new Set(); qs = batch(); } // 한 바퀴 다 돌았으면 처음부터
   CK.list.push(...qs.map(q => ({ q })));
