@@ -444,6 +444,12 @@ p { margin: 0; text-wrap: pretty; }
 .verdict .ans { font-size: 15.5px; font-weight: 750; color: var(--ink); }
 .verdict small { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 2px; }
 .verdict .exp { font-size: 14px; color: var(--text); }
+.slp ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.slp li { display: grid; grid-template-columns: 62px 1fr; gap: 8px; font-size: 13px; line-height: 1.45; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.slp li b { font-weight: 800; color: var(--ink); }
+.slp li.on b { color: var(--paper); background: var(--ink); border-radius: 6px; text-align: center; align-self: start; padding: 0 4px; white-space: nowrap; }
+.slp .none { color: var(--muted); }
+.slp details { display: inline; } .slp summary { display: inline; cursor: pointer; color: var(--muted); font-weight: 700; margin-left: 4px; }
 .kws { display: flex; flex-wrap: wrap; gap: 5px; }
 .kw { font-size: 12.5px; font-weight: 700; border-radius: 999px; padding: 3px 10px; }
 .kw.hit { background: var(--ink); color: var(--paper); }
@@ -1061,12 +1067,13 @@ function checkQ(skip) {
   else $("#ans").readOnly = true;
   const kw = d.type === "sa" ? `<div class="kws">${d.kw.map((g, i) => `<span class="kw ${sa.hits[i] ? "hit" : "miss"}">${esc(g[0])}</span>`).join("")}</div>` : "";
   const last = CK.i === CK.list.length - 1;
-  if (CK.inf && ok) { // 맞히면 잠깐 표시하고 바로 다음 문제
+  const slp = slPeers(d);
+  if (CK.inf && ok && !slp) { // 맞히면 잠깐 표시하고 바로 다음 문제 (쉘프라이프 값 문제는 보기별 품목을 보여 주고 멈춘다)
     $("#qact").outerHTML = `<div class="verdict quick"><div class="h"><i>O</i>맞았어요</div></div>`;
     const ck = CK; CK.timer = setTimeout(() => { if (CK === ck && curView === "v-check") nextQ(); }, reduced() ? 500 : 650);
     return;
   }
-  $("#qact").outerHTML = `<div class="verdict${ok ? "" : " no"}"><div class="h"><i>${ok ? "O" : "!"}</i>${ok ? "맞았어요" : skip ? "정답을 확인해요" : "다시 볼 내용이에요"}</div>${ok && d.type === "mc" ? "" : `<div class="ans"><small>${d.type === "mc" ? "정답" : "모범 답안"}</small>${esc(d.type === "mc" ? d.opts[d.a] : d.model)}</div>`}${kw}<div class="exp"><small>${CK.test ? `${esc(d.src)}` : `해설 · 정리집 ${q.page || ""}쪽`}</small>${CK.test ? d.exp : esc(d.exp)}</div></div><div class="qact"><button class="btn ${ok ? "ink" : ""}" id="q-next">${last && !CK.inf ? "결과 보기" : "다음"}</button></div>`;
+  $("#qact").outerHTML = `<div class="verdict${ok ? "" : " no"}"><div class="h"><i>${ok ? "O" : "!"}</i>${ok ? "맞았어요" : skip ? "정답을 확인해요" : "다시 볼 내용이에요"}</div>${ok && d.type === "mc" ? "" : `<div class="ans"><small>${d.type === "mc" ? "정답" : "모범 답안"}</small>${esc(d.type === "mc" ? d.opts[d.a] : d.model)}</div>`}${kw}<div class="exp"><small>${CK.test ? `${esc(d.src)}` : `해설 · 정리집 ${q.page || ""}쪽`}</small>${CK.test ? d.exp : esc(d.exp)}</div>${slp}</div><div class="qact"><button class="btn ${ok ? "ink" : ""}" id="q-next">${last && !CK.inf ? "결과 보기" : "다음"}</button></div>`;
   $("#q-next").onclick = nextQ; $("#q-next").focus({ preventScroll: true });
   if (CK.test && !CK.inf && ok && !d.dyn) {
     const k = wkey(d), m = S.qm?.[k];
@@ -1151,6 +1158,34 @@ function makeQ(e, lab) {
 }
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
+/* 쉘프라이프 값 문제(보기가 모두 'n일'): 채점 뒤 각 보기 일수에 해당하는 다른 품목도 보여 준다 */
+const slDays = s => { const m = String(s).trim().match(/^(\d+)\s*(?:일|Days?)$/i); return m ? +m[1] : null; };
+let SLIDX = null;
+function slIndex() {
+  if (SLIDX) return SLIDX; SLIDX = {};
+  for (const it of ITEMS) {
+    if (it.u !== "02") continue;
+    const v = it.a.map(r => r[0]).join("").trim(), m = v.match(/(\d+)일/);
+    if (!m || /^(유통|개봉|소분일|별도|Shelf|삭제|냉장)/.test(v)) continue;
+    const [nm, ql] = it.k.split(/\s·\s/), name = nm.replace(/\s*\([A-Za-z0-9 .,&'\-/]+\)/g, "").trim();
+    const thaw = /해동/.test(v.split(/[,(]/)[0]) || /해동/.test(ql || "");
+    (SLIDX[+m[1]] ||= []).push({ id: it.id, t: name + (thaw && !/해동/.test(name) ? " (해동)" : "") });
+    const ln = v.match(/(라인 세팅|소분) 시 (?:해동 )?(\d+)일/); // 라인 세팅·소분 때 기준도 그 일수 목록에
+    if (ln && +ln[2] !== +m[1]) (SLIDX[+ln[2]] ||= []).push({ id: it.id, t: `${name} (${ln[1] === "소분" ? "소분" : "라인"})` });
+  }
+  return SLIDX;
+}
+function slPeers(d) {
+  if (d.type !== "mc" || !d.it || !isSlQ({ id: d.it.id, q: d.q || "" })) return "";
+  const ds = d.opts.map(slDays); if (ds.some(x => x == null)) return "";
+  const X = slIndex(), MAX = 10;
+  const rows = ds.map((n, i) => ({ n, i })).sort((a, b) => a.n - b.n).map(({ n, i }) => {
+    const L = (X[n] || []).filter(x => x.id !== d.it.id).map(x => esc(x.t));
+    const body = !L.length ? `<span class="none">해당 품목 없음</span>` : L.length <= MAX ? `<span>${L.join(" · ")}</span>` : `<span>${L.slice(0, MAX).join(" · ")}<details><summary>외 ${L.length - MAX}개 더 보기</summary>${L.slice(MAX).join(" · ")}</details></span>`;
+    return `<li${i === d.a ? ' class="on"' : ""}><b>${esc(d.opts[i])}</b>${body}</li>`;
+  }).join("");
+  return `<div class="slp"><small>보기별 쉘프라이프 품목</small><ul>${rows}</ul></div>`;
+}
 // 문제 모양 묶음: 한 회차에 같은 모양이 몰리지 않게 개수를 제한한다
 const famOf = e => e.tag ? e.tag : (e.ctx || /빈칸/.test(e.q)) ? "blank" : /정량은\?$/.test(e.q) ? "qty" : /Shelf Life/i.test(e.q) && /^\d/.test(e.a) ? "slv" : "text";
 const isNum = e => /^[-±]?\d/.test(e.a);
