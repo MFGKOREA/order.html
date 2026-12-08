@@ -499,6 +499,7 @@ p { margin: 0; text-wrap: pretty; }
       <button class="tc" data-test="rec"><b>레시피 50</b><span class="tf"><span data-score="rec"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <button class="tc" data-test="sl"><b>쉘프라이프 50</b><span class="tf"><span data-score="sl"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
       <button class="tc" data-test="km"><b>KM TEST</b><span class="tf"><span data-score="km"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
+      <button class="tc" data-test="pl"><b>POS · P&amp;L</b><span class="tf"><span data-score="pl"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></span></button>
     </div>
     <button class="mnote" id="go-master" hidden></button>
     <h2 class="hh">공부</h2>
@@ -610,7 +611,7 @@ try {
    Claude에 로그인해 열면 같은 기록을 계정(나만 보는 공간)에도 보관하고 열 때 합친다.
    나눠 담는 이유: 문서 하나가 256KB를 넘을 수 없어 외운 기록과 TEST 종류별 기록을 따로 둔다. */
 // 풀던 TEST(cur)는 따로 둔다: 큰 state 문서가 늦게 올라가거나 막혀도 풀던 TEST만은 바로 올라가게
-const PARTS = ["cur", "state", "wq", "qm", "main", "rec", "sl", "km", "wrong"];
+const PARTS = ["cur", "state", "wq", "qm", "main", "rec", "sl", "km", "pl", "wrong"];
 const partOf = k => k === "state" ? Object.fromEntries(Object.entries(S).filter(([n]) => !["tests", "seen", "test", "upd", "wq", "qm", "cur"].includes(n))) : k === "cur" ? { cur: S.cur || null } : k === "wq" ? { wq: S.wq || {} } : k === "qm" ? { qm: S.qm || {} } : { test: S.tests?.[k] || null, seen: S.seen?.[k] || [] };
 const SYNC = { db: null, uid: null, on: false, snap: {}, dirty: new Set(), busy: {}, timer: 0, status: "local" };
 PARTS.forEach(k => SYNC.snap[k] = JSON.stringify(partOf(k)));
@@ -1100,7 +1101,7 @@ function nextQ() {
 const TEST_N = 50;
 // KM TEST는 작년 기출 주제 문제(약 280묶음)뿐이라 50문제씩이면 5회 안에 겹칠 수밖에 없어 30문제로 낸다
 const N_OF = m => m === "km" ? 30 : m === "wrong" ? Math.min(20, wrongPool().length) : TEST_N;
-const TESTS = { main: "TEST 50", rec: "레시피 50", sl: "쉘프라이프 50", km: "KM TEST", wrong: "오답 TEST" };
+const TESTS = { main: "TEST 50", rec: "레시피 50", sl: "쉘프라이프 50", km: "KM TEST", pl: "POS · P&L", wrong: "오답 TEST" };
 const ALLQ = (D.tq || []).filter(e => byItem[e.id]);
 const TQ = {}; ALLQ.forEach(q => (TQ[q.id] ||= []).push(q));
 const srcOf = it => it.g ? `${unitLabel(it.u)} · ${D.recipes[it.g]?.s || D.recipes[it.g]?.n || ""}` : `${unitLabel(it.u)} · ${D.units[it.u].t}`;
@@ -1156,6 +1157,9 @@ function makeQ(e, lab) {
   const variant = !lab && !e.dyn && !MASTER.has(ekey(e)) && ((e.c != null && MASTER_C.has(e.c)) || MASTER_I.has(e.id)); // 완벽한 문제와 같은 내용을 다르게 묻는 문제
   return { type: "mc", q: e.q, ctx, opts, a: opts.indexOf(e.a), img: e.img, exp: e.exp ? esc(e.exp) : runsHTML(it.a, false), src: srcOf(it), it, lab: lab || (!e.dyn && DUE.has(ekey(e)) ? "복습" : variant ? "변형 문제" : ""), c: e.c, dyn: e.dyn, star: e.dyn ? "" : hotTagOf(e) };
 }
+// POS · P&L: P&L 기초·발주 Par·POS 쿠폰·수불 정산 단원 전부 + 다른 단원에서 POS·손익·정산 문제
+const PL_U = new Set(["18", "19", "29", "30"]), PL_KW = /POS|포스|P&L|손익|영업이익|EBITDA|매출원가|COGS|원가율|인건비|Rebate|Gross|Net Sales|Total Sales|감가상각|정산|수불|현금|상품권|결제|영수증|매출\s?조정|Forecast|발주량|코스트|\bCost\b/i;
+const isPlQ = e => { const it = byItem[e.id]; if (PL_U.has(it.u)) return true; if (it.g || /^(02|20|25|L\d+|PR\d+)$/.test(it.u)) return false; return PL_KW.test(`${e.q} ${e.a} ${it.k}`); };
 const isRecQ = e => { const it = byItem[e.id]; return !!it.g || ["16", "17", "38"].includes(it.u); };
 const isSlQ = e => /^sl-/.test(e.tag || "") || byItem[e.id].u === "02" || /Shelf Life|셀프라이프/i.test(e.q);
 /* 쉘프라이프 값 문제(보기가 모두 'n일'): 채점 뒤 각 보기 일수에 해당하는 다른 품목도 보여 준다 */
@@ -1378,6 +1382,11 @@ function buildTest(mode, qs, used) {
     drawRR([T("sl-order")], 30, qs, used);
     drawRR([P.filter(e => byItem[e.id].u === "02" && !e.tag)], 42, qs, used);
     drawRR([P.filter(e => byItem[e.id].u !== "02" && !e.tag), P.filter(e => byItem[e.id].u === "02" && !e.tag)], TEST_N, qs, used);
+  } else if (mode === "pl") { // P&L·발주·POS·정산 단원에서 35문제, 나머지 단원의 POS·손익 문제로 15문제 (안 나온 문제 → 오래전에 푼 문제 순)
+    const core = {}, rest = {}; ALLQ.filter(e => !e.tag && isPlQ(e)).forEach(e => { const u = byItem[e.id].u; ((PL_U.has(u) ? core : rest)[u] ||= []).push(e); });
+    drawRR(Object.values(core), Math.min(TEST_N, qs.length + 35), qs, used, "", {}, true);
+    drawRR(Object.values(rest), TEST_N, qs, used, "", {}, true);
+    drawRR(Object.values(core), TEST_N, qs, used, "", {}, true);
   } else if (mode === "km") {
     // 작년 KM 주제 + 최근 KM 시험에 나온 주제(km 표시). 시험에 거의 안 나오는 문제(lo: ROR·BV 배점 등)는 뺀다
     const kmPool = k => ALLQ.filter(e => !e.lo && ((k.ids.includes(e.id) && (!e.tag || (k.soon && e.tag === "photo"))) ||(k.t === "셀프라이프" && /^sl-/.test(e.tag || ""))));
@@ -1478,7 +1487,7 @@ const KEEP_W = 100; // 회차별 틀린 문제 목록 보관 회수 (점수는 �
 function trimHist(T) { const H = T.hist || []; for (let i = 0; i < H.length - KEEP_W; i++) if (H[i].w) delete H[i].w; }
 function openScores(mode) { SC_MODE = mode || SC_MODE; SC_OPEN = -1; SC_SEL = -1; show("v-scores"); scrollTo(0, 0); renderScores(); }
 function renderScores() {
-  const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", wrong: "오답" };
+  const SHORT = { main: "TEST 50", rec: "레시피", sl: "쉘프라이프", km: "KM", pl: "POS·P&L", wrong: "오답" };
   $("#stabs").innerHTML = Object.keys(TESTS).filter(m => m !== "wrong" || testRec("wrong").runs || (testRec("wrong").hist || []).length || SC_MODE === "wrong").map(m => `<button role="tab" data-sm="${m}" aria-pressed="${m === SC_MODE}" aria-selected="${m === SC_MODE}">${SHORT[m]}</button>`).join("");
   const T = testRec(SC_MODE), ALLH = T.hist || [], H = ALLH.filter(r => !r.part);
   if (!T.runs && !ALLH.length) { $("#sbody").innerHTML = `<div class="sempty">아직 ${esc(TESTS[SC_MODE])} 기록이 없어요.<button class="btn ink" data-start="${SC_MODE}">${esc(TESTS[SC_MODE])} 시작</button></div>`; return; }
