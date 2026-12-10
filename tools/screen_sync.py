@@ -26,6 +26,24 @@ def command_canonical(cmd):
     return f"confirm\n{int(cmd['task_id'])}\n{cmd['idempotency_key']}\n{cmd['at']}".encode("utf-8")
 
 
+def chat_text(text):
+    return re.sub(r"\s+", " ", str(text or "")).strip()[:500]
+
+
+def chat_canonical(cmd):
+    return f"chat\n{cmd['idempotency_key']}\n{cmd['at']}\n{chat_text(cmd.get('text'))}".encode("utf-8")
+
+
+def verify_chat(secret, cmd):
+    if not isinstance(cmd, dict):
+        return False
+    try:
+        expected = sign(secret, chat_canonical(cmd))
+    except (KeyError, TypeError, ValueError):
+        return False
+    return hmac.compare_digest(expected, str(cmd.get("sig") or ""))
+
+
 def verify_command(secret, cmd):
     if not isinstance(cmd, dict):
         return False
@@ -73,26 +91,42 @@ def push_snapshot(base, secret, snapshot, opener=urlopen, secrets=()):
     return _open(opener, request)
 
 
-def fetch_commands(base, secret, opener=urlopen, now=None):
+def _signed_get(base, secret, path, opener, now):
     stamp = str(int(now if now is not None else time.time()))
-    canon = f"GET\n/api/hub/commands\n{stamp}".encode("utf-8")
+    canon = f"GET\n{path}\n{stamp}".encode("utf-8")
     request = Request(
-        base.rstrip("/") + "/api/hub/commands",
+        base.rstrip("/") + path,
         method="GET",
         headers={"Accept": "application/json", "X-Hub-Timestamp": stamp, "X-Hub-Signature": "sha256=" + sign(secret, canon)},
     )
     return _open(opener, request)
 
 
-def ack(base, secret, keys, opener=urlopen):
-    body = json.dumps({"keys": keys}, separators=(",", ":"), sort_keys=True).encode("utf-8")
+def fetch_commands(base, secret, opener=urlopen, now=None):
+    return _signed_get(base, secret, "/api/hub/commands", opener, now)
+
+
+def fetch_chat(base, secret, opener=urlopen, now=None):
+    return _signed_get(base, secret, "/api/hub/chat", opener, now)
+
+
+def _signed_post(base, secret, path, payload, opener):
+    body = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
     request = Request(
-        base.rstrip("/") + "/api/hub/ack",
+        base.rstrip("/") + path,
         data=body,
         method="POST",
         headers={"Content-Type": "application/json", "X-Hub-Signature": "sha256=" + sign(secret, body)},
     )
     return _open(opener, request)
+
+
+def ack(base, secret, keys, opener=urlopen):
+    return _signed_post(base, secret, "/api/hub/ack", {"keys": keys}, opener)
+
+
+def ack_chat(base, secret, keys, opener=urlopen):
+    return _signed_post(base, secret, "/api/hub/chat-ack", {"keys": keys}, opener)
 
 
 def apply_signed_commands(hub, secret, commands):

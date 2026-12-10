@@ -59,7 +59,53 @@ function render(snapshot) {
   }
   const spend = el("p", snapshot?.spend || "");
   spend.className = "spend";
-  kitchen.append(whoTitle, who, railTitle, rail, spend);
+  kitchen.append(whoTitle, who, railTitle, rail, spend, chatBlock(snapshot));
+}
+
+function chatBlock(snapshot) {
+  const wrap = el("section");
+  wrap.append(el("h2", "Claude"));
+  const log = el("ul");
+  log.className = "rail";
+  const rows = snapshot?.chat || [];
+  if (!rows.length) log.append(el("li", "아직 대화 없음"));
+  for (const item of rows) {
+    const li = el("li");
+    const q = el("span", item.q || "");
+    q.className = "when";
+    li.append(q, el("p", item.a || ""));
+    log.append(li);
+  }
+  const form = el("form");
+  form.className = "ticket";
+  const input = document.createElement("input");
+  input.maxLength = 500;
+  input.setAttribute("aria-label", "Claude에게");
+  input.placeholder = "Claude에게";
+  const button = el("button", "보내기");
+  button.type = "submit";
+  form.append(input, button);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendChat(input, button);
+  });
+  wrap.append(log, form);
+  return wrap;
+}
+
+async function sendChat(input, button) {
+  const text = input.value.trim();
+  if (!text) return;
+  const idempotencyKey = `chat-${crypto.randomUUID()}`;
+  button.disabled = true;
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text, idempotency_key: idempotencyKey }),
+  });
+  button.disabled = false;
+  if (response.status === 401) showLogin("다시 들어가 주세요");
+  else if (response.ok) input.value = "";
 }
 
 async function sendConfirm(taskId, button) {
