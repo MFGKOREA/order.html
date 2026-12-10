@@ -1,4 +1,4 @@
-const CACHE = "hub-shell-1";
+const CACHE = "hub-shell-2";
 const SHELL = ["/", "/app.css", "/app.js", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

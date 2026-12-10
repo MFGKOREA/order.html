@@ -23,10 +23,16 @@ _client = None
 
 
 def client():
-    """One client per process, so its open connection is reused across questions."""
+    """One client per process. The key is ANTHROPIC_API_KEY from the environment, or the
+    macOS keychain service pickle-hub when that variable is empty. The value is never logged."""
     global _client
     if _client is None:
-        _client = anthropic.Anthropic(timeout=8.0, max_retries=0)
+        import hubkeys
+        key = hubkeys.read_secret("ANTHROPIC_API_KEY")
+        kwargs = {"timeout": 8.0, "max_retries": 0}
+        if key:
+            kwargs["api_key"] = key
+        _client = anthropic.Anthropic(**kwargs)
     return _client
 
 

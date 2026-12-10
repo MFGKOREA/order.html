@@ -7,7 +7,7 @@
 1. 파이썬 3.12 이상 설치, 이 폴더에서 `pip install -r requirements.txt`
 2. `tools\hub.env.cmd.example`을 `tools\hub.env.cmd`로 복사하고 값을 채운다. 이 파일은 저장소에 올라가지 않는다.
    - `PICKLE_DRIVE`: 구글 드라이브의 `피클` 폴더 경로
-   - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`: 없는 쪽은 비워 둔다
+   - `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`: 없는 쪽은 비워 둔다. Claude API와 휴대폰 대화가 같은 `ANTHROPIC_API_KEY`를 쓴다. 환경 변수가 비어 있고 Mac이면 키체인 서비스 `pickle-hub`의 계정 `ANTHROPIC_API_KEY`를 읽는다. 키를 바꾼 뒤에는 허브 창을 닫는다.
    - `ORDER_APP_API`: 발주앱 Apps Script 주소 (label-list `order-src/app.js`의 `DEFAULT_API`)
    - `HR_BOARD_PASSWORD`: HR 보드 비밀번호
 3. `tools\install_autostart.cmd`를 한 번 실행한다. 이제 PC를 켜고 로그인하면 허브가 자동으로 켜지고, 꺼지면 10초 뒤 다시 켜진다.

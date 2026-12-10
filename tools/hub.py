@@ -303,6 +303,7 @@ class Hub:
         self.page_port = None
         self._now = None
         self._screen_at = None
+        self.chat_log = []
         self.log_book = pipeline.Log(self.state / "envelopes.jsonl")  # every request; restarts, weekly summary
         self.pipeline = pipeline.Pipeline(
             self.cache, askers, board=self.board, deadline=deadline, log=self.log_book,
@@ -481,7 +482,7 @@ class Hub:
         view = self.screen()
         return {"at": (self._now or datetime.now()).isoformat(timespec="seconds"),
                 "badges": view["badges"], "confirms": view["confirms"],
-                "timeline": view["timeline"], "spend": view["spend"]}
+                "timeline": view["timeline"], "spend": view["spend"], "chat": list(self.chat_log)}
 
     def sync_screen(self, now):
         """Push a redacted snapshot and apply signed confirm taps. No-op until the URL and secret are set."""
@@ -493,12 +494,57 @@ class Hub:
             return
         self._screen_at = now
         try:
+            answered = self._pull_chat(url, secret, now)
             screen_sync.round_trip(
                 url, secret, self.public_snapshot(),
                 lambda commands: screen_sync.apply_signed_commands(self, secret, commands),
                 secrets=hubkeys.secret_values(self.env), now=now.timestamp())
+            if answered:
+                screen_sync.ack_chat(url, secret, answered)
         except Exception as exc:
             self.alert(f"화면 동기화 실패: {type(exc).__name__}")
+
+    def _pull_chat(self, url, secret, now):
+        try:
+            payload = screen_sync.fetch_chat(url, secret, now=now.timestamp())
+        except RuntimeError as exc:
+            if "404" not in str(exc):
+                raise
+            return []
+        keys = []
+        for cmd in payload.get("chats") or []:
+            if self.answer_chat(cmd, secret):
+                keys.append(cmd.get("idempotency_key"))
+        return [key for key in keys if key]
+
+    def answer_chat(self, cmd, secret):
+        """Answer one phone chat line with Claude. Returns False when the signature is bad.
+        A repeated idempotency key does not call Claude again. No key and the daily cap
+        both answer in Korean or the existing limit line, without a model call."""
+        if not screen_sync.verify_chat(secret, cmd):
+            return False
+        key = str(cmd.get("idempotency_key") or "")
+        if not screen_sync.KEY_RE.fullmatch(key):
+            return False
+        if any(item["id"] == key for item in self.chat_log):
+            return True
+        text = screen_sync.chat_text(cmd.get("text"))
+        if not text:
+            return False
+        self.chat_log.append({"id": key, "q": text, "a": self._claude_reply(text)})
+        self.chat_log = self.chat_log[-8:]
+        return True
+
+    def _claude_reply(self, text):
+        if not hubkeys.read_secret("ANTHROPIC_API_KEY", self.env):
+            return "Claude에 연결할 키가 없습니다. 매장 PC의 ANTHROPIC_API_KEY를 확인해 주세요."
+        if self.meter.blocked("anthropic"):
+            return pipeline.LIMIT
+        if "Claude" not in (self.pipeline.askers or {}):
+            return "Claude에 연결할 키가 없습니다. 매장 PC의 ANTHROPIC_API_KEY를 확인해 주세요."
+        replies = []
+        record = self.pipeline.run(text, replies.append, "화면", force="Claude")
+        return record.get("answer") or (replies[-1] if replies else pipeline.UNKNOWN)
 
     def sync(self, now):
         return sources.sync(self.cache, now, self.env)

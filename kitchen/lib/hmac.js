@@ -21,5 +21,17 @@ export function signCommand(secret, cmd) {
   return signBytes(secret, Buffer.from(commandCanonical(cmd)));
 }
 
+export function chatText(text) {
+  return String(text || "").replace(/\s+/g, " ").trim().slice(0, 500);
+}
+
+export function chatCanonical(cmd) {
+  return `chat\n${cmd.idempotency_key}\n${cmd.at}\n${chatText(cmd.text)}`;
+}
+
+export function signChat(secret, cmd) {
+  return signBytes(secret, Buffer.from(chatCanonical(cmd)));
+}
+
 export const KEY_RE = /^[A-Za-z0-9:_-]{8,80}$/;
 export const SKEW_MS = 120_000;

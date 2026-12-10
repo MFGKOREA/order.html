@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { confirm, login, pullCommands, pushSnapshot, readSnapshot } from "../lib/api.js";
-import { commandCanonical, signBytes, signCommand, verifyBytes } from "../lib/hmac.js";
+import { confirm, login, postChat, pullCommands, pushSnapshot, readSnapshot } from "../lib/api.js";
+import { chatCanonical, commandCanonical, signBytes, signChat, signCommand, verifyBytes } from "../lib/hmac.js";
 import { issueSession, readSession } from "../lib/session.js";
 import { memoryStore } from "../lib/store.js";
 
@@ -76,6 +76,25 @@ test("a signed snapshot is stored and a confirm is queued once", async () => {
   }, ENV, store);
   assert.equal(listed.status, 200);
   assert.equal(listed.body.commands.length, 1);
+});
+
+test("a signed chat line is queued once and stays off the confirm queue", async () => {
+  const store = memoryStore();
+  const now = Date.parse("2026-11-21T16:00:00Z");
+  const token = issueSession(SECRET, now);
+  const key = "chat-abc00001";
+  const body = Buffer.from(JSON.stringify({ text: "양파 발주량?", idempotency_key: key }));
+  const first = await postChat({ headers: { cookie: `hub_session=${token}` }, body, now }, ENV, store);
+  const second = await postChat({ headers: { cookie: `hub_session=${token}` }, body, now }, ENV, store);
+  assert.equal(first.status, 200);
+  assert.equal(second.body.duplicate, true);
+  const chats = await store.listChat();
+  assert.equal(chats.length, 1);
+  assert.equal(chats[0].sig, signChat(SECRET, chats[0]));
+  assert.equal(chatCanonical(chats[0]).startsWith(`chat\n${key}\n`), true);
+  assert.equal((await store.listCommands()).length, 0);
+  const denied = await postChat({ headers: { cookie: "" }, body, now }, ENV, store);
+  assert.equal(denied.status, 401);
 });
 
 test("unsigned hub calls are refused and the password is not in the response", async () => {
